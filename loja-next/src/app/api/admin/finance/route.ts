@@ -133,25 +133,22 @@ export async function POST(request: Request) {
         if (items.length === 0) {
           return NextResponse.json({ error: 'Adicione pelo menos um item ao pedido.' }, { status: 400 });
         }
-        // Venda "do site": cada item precisa ser uma peça do catálogo, com o nome exato.
-        // Venda "por fora": itens livres (encomendas, peças que não estão na loja), só com nome obrigatório.
-        const origem = body.pedido.origem === 'fora' ? 'fora' : 'site';
-        if (origem === 'site') {
-          const catalogNames = new Set((await listCatalogEntries()).map((c) => c.name));
-          const unknown = items.filter((i) => !catalogNames.has(i.nome)).map((i) => i.nome || '(sem nome)');
-          if (unknown.length > 0) {
-            return NextResponse.json({ error: `Itens fora do catálogo do site: ${unknown.join(', ')}. Use "Itens por fora" para registrar peças que não estão na loja.` }, { status: 400 });
-          }
-        } else if (items.some((i) => !i.nome)) {
-          return NextResponse.json({ error: 'Dê um nome para cada item por fora.' }, { status: 400 });
+        // Qualquer item pode entrar na venda. Os produtos do site são só sugestões: o item que bate
+        // com o nome de um produto fica marcado como "site"; o resto, como "fora".
+        if (items.some((i) => !i.nome)) {
+          return NextResponse.json({ error: 'Dê um nome para cada item.' }, { status: 400 });
         }
+        const catalogNames = new Set((await listCatalogEntries()).map((c) => c.name));
+        const itensComOrigem = items.map((i) => ({ ...i, origem: catalogNames.has(i.nome) ? 'site' : 'fora' }));
+        const doSite = itensComOrigem.filter((i) => i.origem === 'site').length;
+        const origem = doSite === items.length ? 'site' : doSite === 0 ? 'fora' : 'misto';
         const result = computeOrder(items, costs);
         val = result.receita;
         custoTotal = result.custoTotal;
         lucro = result.lucro;
         produtoNome = produtoNome || items.map((i) => `${i.quantidade}x ${i.nome || 'Miniatura'}`).join(', ');
         const canal = typeof body.pedido.canal === 'string' ? body.pedido.canal.slice(0, 40) : 'Site';
-        detalhes = { canal, origem, itens: items, custos: costs, resultado: result };
+        detalhes = { canal, origem, itens: itensComOrigem, custos: costs, resultado: result };
       }
 
       if (!clienteNome || !produtoNome || isNaN(val)) {

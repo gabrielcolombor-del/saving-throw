@@ -247,12 +247,11 @@ export function Admin() {
         var saleItems = [];
         var salePecasEdited = false;
         var saleCatalog = [];
-        var saleOrigem = 'site'; // 'site' = peças do catálogo; 'fora' = itens que não estão na loja
         var SALE_COSTS_KEY = 'st-sale-costs';
         var SALE_SAVED_COSTS = ['resinaKg', 'embalagem', 'energiaPorImpressao', 'trabalhoPorPeca'];
         var SALE_ALL_COSTS = SALE_SAVED_COSTS.concat(['frete', 'impressoes', 'pecasNasImpressoes']);
 
-        // Peças do site que podem entrar num pedido: o nome do item precisa bater exatamente com uma delas.
+        // Produtos do site sugeridos no campo do item (o item pode ter qualquer nome).
         async function loadSaleCatalog() {
             try {
                 var res = await fetch('/api/admin/products?catalog=1', { headers: { 'Authorization': `Bearer ${token}` }, cache: 'no-store' });
@@ -270,12 +269,15 @@ export function Admin() {
             return saleCatalog.find(c => c.name === n) || null;
         }
 
+        // Marca o item como "do site" (bate com um produto) ou "por fora". Não bloqueia nada.
         function checkSaleItemName(i) {
             var el = document.getElementById('sale-item-nome-' + i);
-            if (!el) return;
-            var ok = saleOrigem === 'fora' ? true : (!saleCatalog.length || !!findCatalogEntry(el.value));
-            el.setCustomValidity(ok ? '' : 'Escolha uma peça da lista do site (nome exato).');
-            el.classList.toggle('border-red-500', !ok && el.value.trim() !== '');
+            var tag = document.getElementById('sale-item-tag-' + i);
+            if (!el || !tag) return;
+            var nome = el.value.trim();
+            var site = !!findCatalogEntry(nome);
+            tag.textContent = !nome ? '' : site ? 'do site' : 'por fora';
+            tag.className = 'ml-1 px-1.5 rounded text-[9px] ' + (!nome ? '' : site ? 'bg-emerald-100 text-emerald-800' : 'bg-amber-100 text-amber-800');
         }
         var brlFmt = (v) => `R$ ${Number(v || 0).toFixed(2).replace('.', ',')}`;
         var escAttr = (s) => String(s ?? '').replace(/&/g, '&amp;').replace(/"/g, '&quot;').replace(/</g, '&lt;');
@@ -306,28 +308,10 @@ export function Admin() {
             var c = loadSaleCostDefaults();
             SALE_SAVED_COSTS.forEach(k => setSaleCost(k, c[k]));
             setSaleCost('frete', 0); setSaleCost('impressoes', 1);
-            setSaleOrigem('site');
-            document.getElementById('modal-sale').classList.remove('hidden');
-            loadSaleCatalog();
-        }
-
-        // Tipo de venda: itens do site (validados pelo catálogo) ou itens por fora (nome livre).
-        function setSaleOrigem(origem) {
-            saleOrigem = origem === 'fora' ? 'fora' : 'site';
-            [['site', 'sale-origem-site'], ['fora', 'sale-origem-fora']].forEach(([k, id]) => {
-                var b = document.getElementById(id);
-                if (!b) return;
-                var on = k === saleOrigem;
-                b.classList.toggle('bg-black', on); b.classList.toggle('text-[#EBE3CB]', on);
-                b.classList.toggle('bg-white', !on); b.classList.toggle('text-zinc-600', !on);
-                b.setAttribute('aria-pressed', on ? 'true' : 'false');
-            });
-            var hint = document.getElementById('sale-origem-hint');
-            if (hint) hint.textContent = saleOrigem === 'fora'
-                ? 'Encomendas e peças que não estão na loja: digite qualquer nome e preencha preço e custos à mão.'
-                : 'Escolha as peças da lista do site; preço, altura e porte são preenchidos sozinhos.';
             renderSaleItems();
             updateSaleSummary();
+            document.getElementById('modal-sale').classList.remove('hidden');
+            loadSaleCatalog();
         }
 
         function closeSaleModal() {
@@ -346,8 +330,8 @@ export function Admin() {
             var inp = 'w-full p-2 bg-white text-zinc-900 border border-zinc-300 rounded-md text-xs font-semibold focus:border-black focus:outline-none';
             box.innerHTML = saleItems.map((it, i) => `
                 <div class="grid grid-cols-12 gap-2 items-end bg-zinc-50 border border-zinc-200 rounded-lg p-2.5">
-                    <div class="col-span-12 sm:col-span-5"><label class="${lbl}">${saleOrigem === 'fora' ? 'Item (por fora)' : 'Peça do site'}</label>
-                        <input type="text" ${saleOrigem === 'fora' ? '' : 'list="sale-catalog"'} id="sale-item-nome-${i}" value="${escAttr(it.nome)}" oninput="updateSaleItem(${i}, 'nome', this.value)" placeholder="${saleOrigem === 'fora' ? 'Ex: Miniatura encomendada, Escudo do mestre personalizado' : 'Digite e escolha da lista'}" autocomplete="off" class="${inp}" required></div>
+                    <div class="col-span-12 sm:col-span-5"><label class="${lbl}">Item <span id="sale-item-tag-${i}"></span></label>
+                        <input type="text" list="sale-catalog" id="sale-item-nome-${i}" value="${escAttr(it.nome)}" oninput="updateSaleItem(${i}, 'nome', this.value)" placeholder="Qualquer item, ou escolha um produto do site" autocomplete="off" class="${inp}" required></div>
                     <div class="col-span-7 sm:col-span-4"><label class="${lbl}">Porte</label>
                         <select id="sale-item-porte-${i}" onchange="updateSaleItem(${i}, 'porte', this.value)" class="${inp}">
                             ${Object.entries(PORTES).map(([k, p]) => `<option value="${k}" ${k === it.porte ? 'selected' : ''}>${p.label}</option>`).join('')}
@@ -379,7 +363,7 @@ export function Admin() {
             if (field === 'nome') {
                 checkSaleItemName(i);
                 // Peça escolhida da lista: preenche preço, altura, porte e resina estimada.
-                var entry = saleOrigem === 'site' ? findCatalogEntry(value) : null;
+                var entry = findCatalogEntry(value);
                 if (entry && entry.name !== it.produtoNome) {
                     it.produtoNome = entry.name;
                     var h = Number((String(entry.description).match(/Altura aproximada:\s*(\d+)/) || [])[1]) || it.alturaMm;
@@ -443,13 +427,9 @@ export function Admin() {
             var cliente = document.getElementById('modal-sale-client').value.trim();
             var telefone = document.getElementById('modal-sale-phone').value.trim();
             var canal = document.getElementById('modal-sale-canal').value;
-            var invalid = saleOrigem === 'fora'
-                ? saleItems.findIndex(it => !String(it.nome || '').trim())
-                : saleItems.findIndex(it => saleCatalog.length && !findCatalogEntry(it.nome));
+            var invalid = saleItems.findIndex(it => !String(it.nome || '').trim());
             if (invalid >= 0) {
-                alert(saleOrigem === 'fora'
-                    ? 'Dê um nome para cada item por fora.'
-                    : 'Escolha cada item da lista de peças do site (nome exato). Se a peça não está na loja, use "Itens por fora".');
+                alert('Dê um nome para cada item.');
                 document.getElementById('sale-item-nome-' + invalid)?.focus();
                 return;
             }
@@ -464,12 +444,12 @@ export function Admin() {
                 var res = await fetch('/api/admin/finance', {
                     method: 'POST',
                     headers: { 'Content-Type': 'application/json', 'Authorization': `Bearer ${token}` },
-                    body: JSON.stringify({ action: 'venda', cliente, telefone, pedido: { canal, origem: saleOrigem, itens: saleItems, custos } })
+                    body: JSON.stringify({ action: 'venda', cliente, telefone, pedido: { canal, itens: saleItems, custos } })
                 });
                 if (res.status === 401) { logout(); return; }
                 var data = await res.json().catch(() => ({}));
                 if (!res.ok) { alert(`Erro ao registrar venda: ${data.error || 'erro ' + res.status}`); return; }
-                alert(`Venda ${saleOrigem === 'fora' ? 'por fora ' : ''}para "${cliente}" registrada.\n\nReceita: ${brlFmt(data.valor)}\nCusto: ${brlFmt(data.custo_total)}\nLucro: ${brlFmt(data.lucro)}${data.clienteNovo ? '\n\nCliente cadastrado em Clientes (complete o endereço por lá).' : ''}`);
+                alert(`Venda para "${cliente}" registrada.\n\nReceita: ${brlFmt(data.valor)}\nCusto: ${brlFmt(data.custo_total)}\nLucro: ${brlFmt(data.lucro)}${data.clienteNovo ? '\n\nCliente cadastrado em Clientes (complete o endereço por lá).' : ''}`);
                 closeSaleModal();
                 loadDashboardData();
                 if (!document.getElementById('sec-fin')?.classList.contains('hidden')) loadFinance();
@@ -1015,7 +995,7 @@ export function Admin() {
                                     <i class="fa-solid ${r.tipo === 'Venda' ? 'fa-arrow-up' : 'fa-arrow-down'} text-amber-500 text-[9px]"></i> ${r.tipo}
                                 </span>
                             </td>
-                            <td class="p-3.5 font-medium text-zinc-900">${r.descricao}${r.detalhes?.origem === 'fora' ? ' <span class="ml-1 bg-amber-100 border border-amber-300 text-amber-800 px-1.5 py-0.5 rounded text-[9px] uppercase font-bold align-middle">Por fora</span>' : ''}</td>
+                            <td class="p-3.5 font-medium text-zinc-900">${r.descricao}${r.detalhes?.origem === 'fora' || r.detalhes?.origem === 'misto' ? ` <span class="ml-1 bg-amber-100 border border-amber-300 text-amber-800 px-1.5 py-0.5 rounded text-[9px] uppercase font-bold align-middle">${r.detalhes.origem === 'misto' ? 'Misto' : 'Por fora'}</span>` : ''}</td>
                             <td class="p-3.5"><span class="bg-zinc-100 border border-zinc-200 px-2 py-0.5 rounded text-[10px] uppercase font-bold text-zinc-600">${r.categoria}</span></td>
                             <td class="p-3.5 font-bold text-black">R$ ${Number(r.valor).toFixed(2).replace('.', ',')}</td>
                             <td class="p-3.5 font-bold ${r.lucro == null ? 'text-zinc-300' : Number(r.lucro) >= 0 ? 'text-emerald-700' : 'text-red-600'}" title="${r.detalhes?.resultado ? `Custo total: R$ ${Number(r.custo_total).toFixed(2).replace('.', ',')} · Canal: ${escAttr(r.detalhes.canal || '')}` : ''}">
@@ -1213,7 +1193,6 @@ export function Admin() {
 (window as any).renderChart = renderChart;
 (window as any).openSaleModal = openSaleModal;
 (window as any).closeSaleModal = closeSaleModal;
-(window as any).setSaleOrigem = setSaleOrigem;
 (window as any).addSaleItem = addSaleItem;
 (window as any).removeSaleItem = removeSaleItem;
 (window as any).updateSaleItem = updateSaleItem;
@@ -1638,6 +1617,7 @@ export function Admin() {
                                     <option value="npcs">NPCs</option>
                                     <option value="monstros">Monstros</option>
                                     <option value="cenario">Cenário</option>
+                                    <option value="kits">Kits</option>
                                 </select>
                             </div>
                             <div id="loading-products" class="text-center py-12 text-zinc-500">
@@ -1885,14 +1865,6 @@ export function Admin() {
             </div>
             <form id="form-sale-modal" class="space-y-4 text-left">
                 <datalist id="sale-catalog"></datalist>
-                <div>
-                    <span class="block text-xs font-bold uppercase text-zinc-600 mb-1">Tipo de venda</span>
-                    <div class="inline-flex rounded-lg border border-zinc-300 overflow-hidden" role="group">
-                        <button type="button" id="sale-origem-site" onclick="setSaleOrigem('site')" class="px-4 py-2 text-xs font-bold uppercase cursor-pointer bg-black text-[#EBE3CB]"><i class="fa-solid fa-store"></i> Itens do site</button>
-                        <button type="button" id="sale-origem-fora" onclick="setSaleOrigem('fora')" class="px-4 py-2 text-xs font-bold uppercase cursor-pointer border-l border-zinc-300 bg-white text-zinc-600"><i class="fa-solid fa-box-open"></i> Itens por fora</button>
-                    </div>
-                    <p id="sale-origem-hint" class="text-[10px] text-zinc-500 mt-1"></p>
-                </div>
                 <div class="grid grid-cols-1 sm:grid-cols-4 gap-3">
                     <div class="sm:col-span-2">
                         <label class="block text-xs font-bold uppercase text-zinc-600 mb-1">Nome do Cliente *</label>
@@ -1919,7 +1891,7 @@ export function Admin() {
                         <button type="button" onclick="addSaleItem()" class="text-[11px] font-bold uppercase text-amber-700 hover:text-amber-900 cursor-pointer"><i class="fa-solid fa-plus"></i> Adicionar item</button>
                     </div>
                     <div id="sale-items" class="space-y-2"></div>
-                    <p class="text-[10px] text-zinc-500 mt-1">Digite o peso da miniatura sem suportes (do fatiador); o cálculo conta 170% desse peso para incluir os suportes (10 g viram 17 g). Sem o peso, ele é estimado pela altura. O preço un. é o valor final, já com descontos.</p>
+                    <p class="text-[10px] text-zinc-500 mt-1">O item pode ser qualquer coisa; se escolher um produto do site, preço, altura e porte vêm preenchidos. Digite o peso da miniatura sem suportes (do fatiador); o cálculo conta 170% desse peso para incluir os suportes (10 g viram 17 g). Sem o peso, ele é estimado pela altura. O preço un. é o valor final, já com descontos.</p>
                 </div>
 
                 <div class="grid grid-cols-1 md:grid-cols-2 gap-4">
