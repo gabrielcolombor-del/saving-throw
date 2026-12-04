@@ -50,7 +50,7 @@ export async function generateMetadata({ params }: { params: Promise<{ id: strin
   if (!product) return { title: 'Produto não encontrado', robots: { index: false, follow: true } };
 
   return pageMetadata({
-    title: product.type === 'miniatura' && !/^miniatura/i.test(product.name) ? `Miniatura ${product.name}` : product.name,
+    title: product.type === 'miniatura' && !/^miniatura/i.test(product.name) ? `Miniatura ${product.name}` : product.name,
     description: productDescription(product),
     path: `/produto/${encodeURIComponent(await canonicalId(product))}`,
     image: productImages(product)[0],
