@@ -18,6 +18,8 @@ src/app/
   (admin)/              painel (custos, produtos, clientes, integrações)
     layout.tsx          sem Header/Footer, sempre noindex
     admin/page.tsx      /admin
+  (wwe)/                mesa da campanha WWE (login próprio, tela do mestre e dos jogadores)
+    wwe/page.tsx        /wwe
   api/                  rotas de API (produtos, admin, Mercado Livre, Shopee, ...)
   sitemap.ts            /sitemap.xml (páginas, categorias e produtos; regerado a cada hora)
   feed.xml/route.ts     /feed.xml — feed do Google Merchant Center (Shopping)
@@ -48,6 +50,16 @@ scripts/
   e use o `.webp` gerado no código.
 - Scripts de terceiros só carregam onde são usados (YouTube em Sons/Sistema, model-viewer no Modelador).
 - `www.savingthrow.com.br` redireciona (301) para `savingthrow.com.br` (`next.config.ts`).
+
+## Mesa WWE (/wwe)
+
+- **Mestre** entra com o usuário e a senha do painel (`ADMIN_USER` / `ADMIN_PASS`).
+- **Jogadores**: uma conta por classe (`chefe`, `pistoleiro`, `estudioso`, `combatente`, `enganador`).
+  Elas nascem sem senha; o mestre gera a de cada uma na aba Acessos. No banco só fica o hash.
+- As tabelas `wwe_*` e as cinco fichas são criadas no primeiro login.
+- `src/lib/wwe/`: `classes.ts` (textos do livro), `regras.ts` (contas e dados, usado também nas telas),
+  `mesa.ts` (banco e ações, com as permissões) e `sessao.ts` (cookie). Telas em `src/components/wwe/`.
+- Títulos usam a Windlass, que não tem acentos: use sempre o componente `Titulo`.
 
 ## Rodando
 
