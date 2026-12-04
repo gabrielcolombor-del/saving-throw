@@ -58,8 +58,8 @@ export const SPECIAL_PRODUCTS: Record<string, Product> = {
     category: 'Serviço Exclusivo',
     name: 'Miniatura Personalizada com Caixa de MDF de Luxo',
     price: null,
-    price_unpainted: 89.9,
-    price_painted: 139.9,
+    price_unpainted: 49.9,
+    price_painted: 89.9,
     description:
       'Não jogue com modelos genéricos. Envie a referência do seu personagem e nós cuidamos do resto: escolha do modelo ideal, impressão em Resina Premium de altíssima definição e pintura artística profissional. Acompanha uma Caixa de MDF de Luxo gravada a laser com o nome, classe e símbolos do seu herói.',
     image_url: '/assets/imagens/capapersonagem1.webp',
