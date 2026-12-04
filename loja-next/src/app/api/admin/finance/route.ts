@@ -133,11 +133,17 @@ export async function POST(request: Request) {
         if (items.length === 0) {
           return NextResponse.json({ error: 'Adicione pelo menos um item ao pedido.' }, { status: 400 });
         }
-        // Cada item precisa ser uma peça do site, com o nome exato.
-        const catalogNames = new Set((await listCatalogEntries()).map((c) => c.name));
-        const unknown = items.filter((i) => !catalogNames.has(i.nome)).map((i) => i.nome || '(sem nome)');
-        if (unknown.length > 0) {
-          return NextResponse.json({ error: `Itens fora do catálogo do site: ${unknown.join(', ')}.` }, { status: 400 });
+        // Venda "do site": cada item precisa ser uma peça do catálogo, com o nome exato.
+        // Venda "por fora": itens livres (encomendas, peças que não estão na loja), só com nome obrigatório.
+        const origem = body.pedido.origem === 'fora' ? 'fora' : 'site';
+        if (origem === 'site') {
+          const catalogNames = new Set((await listCatalogEntries()).map((c) => c.name));
+          const unknown = items.filter((i) => !catalogNames.has(i.nome)).map((i) => i.nome || '(sem nome)');
+          if (unknown.length > 0) {
+            return NextResponse.json({ error: `Itens fora do catálogo do site: ${unknown.join(', ')}. Use "Itens por fora" para registrar peças que não estão na loja.` }, { status: 400 });
+          }
+        } else if (items.some((i) => !i.nome)) {
+          return NextResponse.json({ error: 'Dê um nome para cada item por fora.' }, { status: 400 });
         }
         const result = computeOrder(items, costs);
         val = result.receita;
@@ -145,7 +151,7 @@ export async function POST(request: Request) {
         lucro = result.lucro;
         produtoNome = produtoNome || items.map((i) => `${i.quantidade}x ${i.nome || 'Miniatura'}`).join(', ');
         const canal = typeof body.pedido.canal === 'string' ? body.pedido.canal.slice(0, 40) : 'Site';
-        detalhes = { canal, itens: items, custos: costs, resultado: result };
+        detalhes = { canal, origem, itens: items, custos: costs, resultado: result };
       }
 
       if (!clienteNome || !produtoNome || isNaN(val)) {
@@ -161,7 +167,8 @@ export async function POST(request: Request) {
           `INSERT INTO st_finance (id, data, tipo, descricao, valor, categoria, cliente, produto, custo_total, lucro, detalhes)
            VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11) RETURNING *`,
           [
-            id, data, 'Venda', `Venda de ${produtoNome} para ${clienteNome}`, val, 'Receita Venda', clienteNome, produtoNome,
+            id, data, 'Venda', `Venda de ${produtoNome} para ${clienteNome}`, val,
+            detalhes?.origem === 'fora' ? 'Venda por fora' : 'Receita Venda', clienteNome, produtoNome,
             custoTotal, lucro, detalhes ? JSON.stringify(detalhes) : null,
           ],
         );
