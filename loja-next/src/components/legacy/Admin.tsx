@@ -84,6 +84,7 @@ export function Admin() {
             var activeIconBox = activeBtn.querySelector('div');
             if (activeIconBox) activeIconBox.className = "w-6 h-6 rounded-md bg-white/10 flex items-center justify-center";
 
+            if (window.innerWidth < 768) window.scrollTo(0, 0);
             if (tab === 'dash') loadDashboardData();
             if (tab === 'prods') loadProducts();
             if (tab === 'fin') loadFinance();
@@ -130,7 +131,7 @@ export function Admin() {
                 if (pagerProds) {
                     pagerProds.innerHTML = data.totalPages > 1
                         ? `<span class="text-[11px] text-zinc-500">${data.totalProducts} anúncios</span>
-                           <div class="flex flex-wrap gap-1">${Array.from({ length: data.totalPages }, (_, i) => i + 1).map(n => `
+                           <div class="adm-pager-nums flex flex-wrap gap-1">${Array.from({ length: data.totalPages }, (_, i) => i + 1).map(n => `
                                <button onclick="loadMarketplaceData(${n})" ${n === data.page ? 'aria-current="page"' : ''} class="w-7 h-7 rounded text-[11px] font-bold transition-colors cursor-pointer ${n === data.page ? 'bg-amber-600 text-white' : 'bg-zinc-200 text-zinc-700 hover:bg-zinc-300'}">${n}</button>
                            `).join('')}</div>`
                         : '';
@@ -679,7 +680,7 @@ export function Admin() {
                 if (pager) {
                     pager.innerHTML = data.totalPages > 1
                         ? `<span class="text-[11px] text-zinc-500">${data.total} itens</span>
-                           <div class="flex flex-wrap gap-1">${Array.from({ length: data.totalPages }, (_, i) => i + 1).map(n => `
+                           <div class="adm-pager-nums flex flex-wrap gap-1">${Array.from({ length: data.totalPages }, (_, i) => i + 1).map(n => `
                                <button onclick="goToProductsPage(${n})" ${n === data.page ? 'aria-current="page"' : ''} class="w-7 h-7 rounded text-[11px] font-bold transition-colors cursor-pointer ${n === data.page ? 'bg-amber-600 text-white' : 'bg-zinc-200 text-zinc-700 hover:bg-zinc-300'}">${n}</button>
                            `).join('')}</div>`
                         : (data.total > 0 ? `<span class="text-[11px] text-zinc-500">${data.total} ${data.total === 1 ? 'item' : 'itens'}</span>` : '');
@@ -1239,6 +1240,104 @@ export function Admin() {
   }, []);return (
     <div className="font-sans" dangerouslySetInnerHTML={{ __html: `
 
+    <style>
+      /* ===== Painel no celular (até 767 px). No computador nada muda. ===== */
+      .adm-short, .adm-topbar, .adm-chev { display: none; }
+      @media (max-width: 767px) {
+        .adm-long { display: none; }
+        .adm-short { display: inline; }
+        .adm-topbar { display: flex; }
+        #dashboard-screen > .container { padding: 12px 12px calc(88px + env(safe-area-inset-bottom)); }
+        #dashboard-screen .p-6 { padding: 16px; }
+
+        /* Abas viram barra fixa no rodapé, com ícone e nome curto */
+        #adm-nav { position: fixed; left: 0; right: 0; bottom: 0; z-index: 40; margin: 0; border-radius: 0;
+          background: rgba(10,10,10,.97); border: 0; border-top: 1px solid rgba(235,227,203,.15);
+          padding: 6px 4px calc(6px + env(safe-area-inset-bottom)); backdrop-filter: blur(8px); }
+        #adm-nav > div:first-child { flex-wrap: nowrap; gap: 2px; }
+        #adm-nav button[id^="mtab-"] { flex: 1 1 0; min-width: 0; flex-direction: column; gap: 4px; padding: 6px 2px;
+          font-size: 10px; letter-spacing: .02em; background: transparent !important; color: #a1a1aa !important; box-shadow: none !important; }
+        #adm-nav button[id^="mtab-"].bg-black { color: #f59e0b !important; }
+        #adm-nav button[id^="mtab-"] > div { width: auto; height: auto; background: transparent !important; }
+        #adm-nav button[id^="mtab-"] i { color: inherit !important; font-size: 19px; }
+        #adm-nav .adm-logout { display: none; }
+
+        /* Indicadores em 2 colunas */
+        .adm-kpis { grid-template-columns: 1fr 1fr !important; gap: 10px !important; }
+        .adm-kpis > div { padding: 12px; flex-direction: column; align-items: flex-start; gap: 8px; }
+        .adm-kpis > div > div:first-child { width: 34px; height: 34px; font-size: 15px; border-radius: 10px; }
+        .adm-kpis span[id^="kpi-"]:not(#kpi-orders-count) { font-size: 1.15rem; line-height: 1.2; }
+
+        /* Formulários de cadastro recolhidos: toque no título para abrir */
+        .adm-coll-head { cursor: pointer; -webkit-tap-highlight-color: transparent; }
+        .adm-coll:not(.adm-open) > :not(.adm-coll-head) { display: none !important; }
+        .adm-coll:not(.adm-open) > .adm-coll-head { margin-bottom: 0; }
+        .adm-chev { display: inline-block; margin-left: auto; color: #71717a; transition: transform .2s; }
+        .adm-open .adm-chev { transform: rotate(180deg); }
+
+        /* Campos com 16 px: o iPhone não dá zoom ao tocar */
+        #dashboard-screen input:not([type="checkbox"]):not([type="radio"]):not([type="file"]),
+        #dashboard-screen select, #dashboard-screen textarea,
+        [id^="modal-"] input:not([type="checkbox"]):not([type="radio"]):not([type="file"]),
+        [id^="modal-"] select, [id^="modal-"] textarea { font-size: 16px !important; }
+
+        /* Paginação numa linha só, com rolagem lateral */
+        .adm-pager-nums { flex-wrap: nowrap !important; overflow-x: auto; max-width: 100%; padding-bottom: 4px; }
+        .adm-pager-nums > button { flex: 0 0 auto; width: 34px; height: 34px; }
+
+        /* Tabelas viram cartões */
+        .adm-cards thead { display: none; }
+        .adm-cards, .adm-cards tbody { display: block; }
+        .adm-cards tr { display: grid; gap: 6px 12px; padding: 12px 14px; align-items: center; }
+        .adm-cards td { display: block; padding: 0 !important; text-align: left !important; min-width: 0; }
+        .adm-cards td[colspan] { grid-column: 1 / -1; padding: 20px 0 !important; text-align: center !important; }
+        .adm-cards .adm-lbl::before, .adm-cards td.adm-lbl::before { display: block; font-size: 9px; font-weight: 700;
+          text-transform: uppercase; letter-spacing: .05em; color: #a1a1aa; }
+
+        #tbody-finance tr { grid-template-columns: 1fr auto auto;
+          grid-template-areas: "tipo tipo acoes" "desc desc desc" "cat valor lucro" "data data data"; }
+        #tbody-finance td:nth-child(1) { grid-area: data; font-size: 10px; color: #a1a1aa; }
+        #tbody-finance td:nth-child(2) { grid-area: tipo; }
+        #tbody-finance td:nth-child(3) { grid-area: desc; font-size: 14px; line-height: 1.3; }
+        #tbody-finance td:nth-child(4) { grid-area: cat; align-self: end; }
+        #tbody-finance td:nth-child(5) { grid-area: valor; text-align: right !important; font-size: 13px; }
+        #tbody-finance td:nth-child(6) { grid-area: lucro; text-align: right !important; font-size: 13px; }
+        #tbody-finance td:nth-child(5)::before { content: "Valor"; display: block; font-size: 9px; color: #a1a1aa; text-transform: uppercase; }
+        #tbody-finance td:nth-child(6)::before { content: "Lucro"; display: block; font-size: 9px; color: #a1a1aa; text-transform: uppercase; }
+        #tbody-finance td:nth-child(7) { grid-area: acoes; display: flex !important; justify-content: flex-end; gap: 4px; }
+        #tbody-finance td:nth-child(7) button { width: 36px; height: 36px; }
+
+        #tbody-customers tr { grid-template-columns: 1fr auto; grid-template-areas: "nome acoes" "tel tel" "end end"; }
+        #tbody-customers td:nth-child(1) { grid-area: nome; font-size: 14px; }
+        #tbody-customers td:nth-child(2) { grid-area: tel; }
+        #tbody-customers td:nth-child(3) { grid-area: end; }
+        #tbody-customers td:nth-child(3):empty { display: none; }
+        #tbody-customers td:nth-child(4) { grid-area: acoes; }
+        #tbody-customers td:nth-child(4) button { width: 36px; height: 36px; }
+
+        #tbody-mkt-products tr { grid-template-columns: 1fr auto; grid-template-areas: "item status" "id id"; }
+        #tbody-mkt-products td:nth-child(1) { grid-area: item; }
+        #tbody-mkt-products td:nth-child(2) { grid-area: status; }
+        #tbody-mkt-products td:nth-child(3) { grid-area: id; font-size: 10px; color: #71717a; }
+
+        #tbody-mkt-sales tr { grid-template-columns: 1fr auto; grid-template-areas: "prod valor" "data comp"; }
+        #tbody-mkt-sales td:nth-child(1) { grid-area: data; font-size: 10px; }
+        #tbody-mkt-sales td:nth-child(2) { grid-area: prod; }
+        #tbody-mkt-sales td:nth-child(3) { grid-area: valor; text-align: right !important; }
+        #tbody-mkt-sales td:nth-child(4) { grid-area: comp; text-align: right !important; }
+
+        /* Janelas (venda, edição) abrem como painel de baixo para cima */
+        #modal-sale, #modal-edit-fin, #modal-edit-prod { padding: 0 !important; align-items: flex-end !important; }
+        #modal-sale > div, #modal-edit-fin > div, #modal-edit-prod > div { max-width: none !important; width: 100%;
+          max-height: 94dvh !important; overflow-y: auto; border-radius: 20px 20px 0 0 !important; padding: 16px !important;
+          padding-bottom: 0 !important; }
+        .adm-modal-actions { position: sticky; bottom: 0; z-index: 5; background: #fff; margin: 0 -16px; padding: 12px 16px calc(12px + env(safe-area-inset-bottom)) !important;
+          border-top: 1px solid #e4e4e7; }
+        .adm-modal-actions > button { padding-top: 14px; padding-bottom: 14px; font-size: 13px; }
+        #sale-items button[onclick^="removeSaleItem"] { width: 40px; height: 40px; }
+      }
+    </style>
+
     <!-- LOGIN SCREEN -->
     <div id="login-screen" class="flex-1 flex items-center justify-center p-4">
         <div class="bg-white/95 backdrop-blur-md p-8 rounded-2xl shadow-2xl max-w-md w-full border border-black/10 text-center">
@@ -1276,31 +1375,41 @@ export function Admin() {
         
 
         <div class="flex-1 container mx-auto px-4 py-6 max-w-6xl">
-            <!-- MAIN NAVIGATION TABS -->
-            <div class="flex flex-wrap gap-2 mb-6 bg-white/40 p-1.5 rounded-xl border border-black/10 shadow-xs items-center justify-between">
+            <!-- TOPO SÓ NO CELULAR -->
+            <div class="adm-topbar items-center justify-between mb-3 px-1">
+                <div>
+                    <span class="font-title text-2xl text-[#EBE3CB] leading-none">Saving Throw</span>
+                    <span class="block text-[10px] uppercase font-bold tracking-widest text-zinc-500">Painel Admin</span>
+                </div>
+                <button onclick="logout()" class="px-3 py-2 text-xs font-bold uppercase rounded-lg text-red-400 border border-red-400/40 flex items-center gap-2 cursor-pointer">
+                    <i class="fa-solid fa-right-from-bracket"></i> Sair
+                </button>
+            </div>
+            <!-- MAIN NAVIGATION TABS (no celular vira barra fixa no rodapé) -->
+            <div id="adm-nav" class="flex flex-wrap gap-2 mb-6 bg-white/40 p-1.5 rounded-xl border border-black/10 shadow-xs items-center justify-between">
                 <div class="flex flex-wrap gap-2 flex-1">
                     <button onclick="switchMainTab('dash')" id="mtab-dash" class="flex-1 md:flex-none px-5 py-2.5 text-xs font-bold uppercase tracking-wider rounded-lg transition-all flex items-center justify-center gap-2 bg-black text-[#EBE3CB] shadow-md cursor-pointer">
                         <div class="w-6 h-6 rounded-md bg-white/10 flex items-center justify-center"><i class="fa-solid fa-chart-pie text-amber-500"></i></div>
-                        Painel Geral
+                        <span class="adm-long">Painel Geral</span><span class="adm-short">Painel</span>
                     </button>
                     <button onclick="switchMainTab('prods')" id="mtab-prods" class="flex-1 md:flex-none px-5 py-2.5 text-xs font-bold uppercase tracking-wider rounded-lg transition-all flex items-center justify-center gap-2 text-zinc-700 hover:bg-white/60 cursor-pointer">
                         <div class="w-6 h-6 rounded-md bg-black/5 flex items-center justify-center"><i class="fa-solid fa-shield-halved text-zinc-600"></i></div>
-                        Produtos do Site
+                        <span class="adm-long">Produtos do Site</span><span class="adm-short">Produtos</span>
                     </button>
                     <button onclick="switchMainTab('fin')" id="mtab-fin" class="flex-1 md:flex-none px-5 py-2.5 text-xs font-bold uppercase tracking-wider rounded-lg transition-all flex items-center justify-center gap-2 text-zinc-700 hover:bg-white/60 cursor-pointer">
                         <div class="w-6 h-6 rounded-md bg-black/5 flex items-center justify-center"><i class="fa-solid fa-book text-zinc-600"></i></div>
-                        Livro de Contabilidade
+                        <span class="adm-long">Livro de Contabilidade</span><span class="adm-short">Livro</span>
                     </button>
                     <button onclick="switchMainTab('cli')" id="mtab-cli" class="flex-1 md:flex-none px-5 py-2.5 text-xs font-bold uppercase tracking-wider rounded-lg transition-all flex items-center justify-center gap-2 text-zinc-700 hover:bg-white/60 cursor-pointer">
                         <div class="w-6 h-6 rounded-md bg-black/5 flex items-center justify-center"><i class="fa-solid fa-users text-zinc-600"></i></div>
-                        Clientes (CRM)
+                        <span class="adm-long">Clientes (CRM)</span><span class="adm-short">Clientes</span>
                     </button>
                     <button onclick="switchMainTab('mkt')" id="mtab-mkt" class="flex-1 md:flex-none px-5 py-2.5 text-xs font-bold uppercase tracking-wider rounded-lg transition-all flex items-center justify-center gap-2 text-zinc-700 hover:bg-white/60 cursor-pointer">
                         <div class="w-6 h-6 rounded-md bg-black/5 flex items-center justify-center"><i class="fa-solid fa-shop text-zinc-600"></i></div>
-                        Marketplaces
+                        <span class="adm-long">Marketplaces</span><span class="adm-short">Mercado</span>
                     </button>
                 </div>
-                <button onclick="logout()" class="px-4 py-2.5 text-xs font-bold uppercase tracking-wider rounded-lg text-red-600 hover:bg-red-50 hover:text-red-700 transition-colors flex items-center gap-2 cursor-pointer border border-red-200/60 bg-white/80 shadow-xs shrink-0">
+                <button onclick="logout()" class="adm-logout px-4 py-2.5 text-xs font-bold uppercase tracking-wider rounded-lg text-red-600 hover:bg-red-50 hover:text-red-700 transition-colors flex items-center gap-2 cursor-pointer border border-red-200/60 bg-white/80 shadow-xs shrink-0">
                     <i class="fa-solid fa-right-from-bracket"></i> Sair
                 </button>
             </div>
@@ -1308,7 +1417,7 @@ export function Admin() {
             <!-- TAB 1: PAINEL GERAL / DASHBOARD (SOMENTE GRÁFICOS E INFORMAÇÕES GERAIS) -->
             <div id="sec-dash" class="space-y-6">
                 <!-- KPIs CARDS -->
-                <div class="grid grid-cols-1 md:grid-cols-2 xl:grid-cols-4 gap-4">
+                <div class="adm-kpis grid grid-cols-1 md:grid-cols-2 xl:grid-cols-4 gap-4">
                     <!-- Receita -->
                     <div class="bg-white/90 backdrop-blur-sm border border-black/10 p-5 rounded-2xl shadow-sm hover:shadow-md transition-all flex items-center gap-4">
                         <div class="w-12 h-12 rounded-xl bg-black text-amber-500 flex items-center justify-center text-xl shadow-md flex-shrink-0">
@@ -1411,8 +1520,8 @@ export function Admin() {
 
                     <div class="flex flex-col lg:flex-row gap-6">
                         <!-- FORM CADASTRO DE PRODUTO -->
-                        <div class="w-full lg:w-1/3 bg-white/95 backdrop-blur-sm p-6 rounded-2xl shadow-md border border-black/10 self-start">
-                            <div class="flex items-center gap-3 mb-4">
+                        <div id="adm-prod-form-card" class="adm-coll w-full lg:w-1/3 bg-white/95 backdrop-blur-sm p-6 rounded-2xl shadow-md border border-black/10 self-start">
+                            <div class="adm-coll-head flex items-center gap-3 mb-4" onclick="this.parentElement.classList.toggle('adm-open')">
                                 <div class="w-9 h-9 rounded-lg bg-black text-amber-500 flex items-center justify-center text-sm shadow-xs">
                                     <i class="fa-solid fa-plus-circle text-amber-500"></i>
                                 </div>
@@ -1420,6 +1529,7 @@ export function Admin() {
                                     <h2 class="font-title text-xl text-parchment-dark" id="form-title">Adicionar Miniatura</h2>
                                     <p class="text-[10px] uppercase font-bold text-zinc-400">Exibido no Catálogo do Site</p>
                                 </div>
+                                <i class="fa-solid fa-chevron-down adm-chev"></i>
                             </div>
 
                             <form id="product-form" class="space-y-4">
@@ -1544,8 +1654,8 @@ export function Admin() {
             <!-- TAB 3: LIVRO DE CONTABILIDADE (COM REGISTRO DE CUSTO E EDIÇÃO COMPLETA) -->
             <div id="sec-fin" class="hidden space-y-6">
                 <!-- FORM DE REGISTRO DE CUSTO -->
-                <div class="bg-white/90 backdrop-blur-sm p-6 rounded-2xl border border-black/10 shadow-sm">
-                    <div class="flex items-center gap-3 mb-4">
+                <div class="adm-coll bg-white/90 backdrop-blur-sm p-6 rounded-2xl border border-black/10 shadow-sm">
+                    <div class="adm-coll-head flex items-center gap-3 mb-4" onclick="this.parentElement.classList.toggle('adm-open')">
                         <div class="w-9 h-9 rounded-lg bg-black text-amber-500 flex items-center justify-center text-sm shadow-xs">
                             <i class="fa-solid fa-minus-circle text-amber-500"></i>
                         </div>
@@ -1553,6 +1663,7 @@ export function Admin() {
                             <h2 class="font-title text-xl text-parchment-dark">Registrar Novo Custo</h2>
                             <p class="text-[10px] uppercase font-bold text-zinc-400">Lançamento de Despesa no Livro</p>
                         </div>
+                        <i class="fa-solid fa-chevron-down adm-chev"></i>
                     </div>
                     <form id="form-gasto-tab" class="grid grid-cols-1 md:grid-cols-4 gap-3 items-end">
                         <div class="md:col-span-2">
@@ -1605,7 +1716,7 @@ export function Admin() {
                         </div>
                     </div>
                     <div class="overflow-x-auto rounded-xl border border-black/10">
-                        <table class="w-full text-left text-xs">
+                        <table class="adm-cards w-full text-left text-xs">
                             <thead class="bg-black text-[#EBE3CB] font-title uppercase tracking-wider">
                                 <tr>
                                     <th class="p-3.5">Data / Hora</th>
@@ -1628,8 +1739,8 @@ export function Admin() {
             <!-- TAB 4: CLIENTES (CRM) -->
             <div id="sec-cli" class="hidden flex flex-col lg:flex-row gap-6">
                 <!-- FORM CLIENTE -->
-                <div class="w-full lg:w-1/3 bg-white/90 backdrop-blur-sm p-6 rounded-2xl border border-black/10 shadow-sm self-start">
-                    <div class="flex items-center gap-3 mb-4">
+                <div class="adm-coll w-full lg:w-1/3 bg-white/90 backdrop-blur-sm p-6 rounded-2xl border border-black/10 shadow-sm self-start">
+                    <div class="adm-coll-head flex items-center gap-3 mb-4" onclick="this.parentElement.classList.toggle('adm-open')">
                         <div class="w-9 h-9 rounded-lg bg-black text-amber-500 flex items-center justify-center text-sm shadow-xs">
                             <i class="fa-solid fa-user-plus text-amber-500"></i>
                         </div>
@@ -1637,6 +1748,7 @@ export function Admin() {
                             <h2 class="font-title text-xl text-parchment-dark">Novo Cliente</h2>
                             <p class="text-[10px] uppercase font-bold text-zinc-400">Cadastro da Guilda</p>
                         </div>
+                        <i class="fa-solid fa-chevron-down adm-chev"></i>
                     </div>
                     <form id="form-cliente" class="space-y-3">
                         <div>
@@ -1673,7 +1785,7 @@ export function Admin() {
                         </div>
                     </div>
                     <div class="overflow-x-auto rounded-xl border border-black/10">
-                        <table class="w-full text-left text-xs">
+                        <table class="adm-cards w-full text-left text-xs">
                             <thead class="bg-black text-[#EBE3CB] font-title uppercase tracking-wider">
                                 <tr>
                                     <th class="p-3.5">Nome</th>
@@ -1703,7 +1815,7 @@ export function Admin() {
                             <p class="text-xs text-zinc-500">Sincronização com Mercado Livre e Shopee</p>
                         </div>
                     </div>
-                    <div class="flex gap-2">
+                    <div class="flex flex-wrap gap-2">
                         <a href="/api/integrations/mercadolivre/auth" class="bg-white hover:bg-zinc-100 border border-zinc-300 text-black font-bold uppercase px-4 py-2 rounded-lg text-[10px] flex items-center gap-2 shadow-xs transition-colors cursor-pointer"><i class="fa-solid fa-plug"></i> Conectar conta ML</a>
                         <button id="btn-sync-ml" onclick="syncMLCatalog()" class="bg-yellow-400 hover:bg-yellow-500 text-black font-bold uppercase px-4 py-2 rounded-lg text-[10px] flex items-center gap-2 shadow-xs transition-colors cursor-pointer">
                             <i class="fa-solid fa-handshake"></i> Sincronizar Catálogo ML
@@ -1719,7 +1831,7 @@ export function Admin() {
                     <div class="bg-white/90 backdrop-blur-sm p-6 rounded-2xl border border-black/10 shadow-sm">
                         <h3 class="font-title text-lg mb-4 text-black">Anúncios Ativos</h3>
                         <div class="overflow-x-auto rounded-xl border border-black/10">
-                            <table class="w-full text-left text-xs">
+                            <table class="adm-cards w-full text-left text-xs">
                                 <thead class="bg-black text-[#EBE3CB] font-title uppercase tracking-wider">
                                     <tr>
                                         <th class="p-3">Item Interno</th>
@@ -1739,7 +1851,7 @@ export function Admin() {
                     <div class="bg-white/90 backdrop-blur-sm p-6 rounded-2xl border border-black/10 shadow-sm">
                         <h3 class="font-title text-lg mb-4 text-black">Vendas Recentes</h3>
                         <div class="overflow-x-auto rounded-xl border border-black/10">
-                            <table class="w-full text-left text-xs">
+                            <table class="adm-cards w-full text-left text-xs">
                                 <thead class="bg-black text-[#EBE3CB] font-title uppercase tracking-wider">
                                     <tr>
                                         <th class="p-3">Data</th>
@@ -1845,7 +1957,7 @@ export function Admin() {
                     </div>
                 </div>
 
-                <div class="flex gap-2 pt-2">
+                <div class="adm-modal-actions flex gap-2 pt-2">
                     <button type="button" onclick="closeSaleModal()" class="flex-1 bg-zinc-200 hover:bg-zinc-300 text-zinc-800 font-bold uppercase py-2.5 rounded-lg text-xs cursor-pointer">Cancelar</button>
                     <button type="submit" class="flex-1 bg-black hover:bg-zinc-800 text-[#EBE3CB] font-bold uppercase py-2.5 rounded-lg text-xs flex items-center justify-center gap-1 cursor-pointer">
                         <i class="fa-solid fa-check text-amber-500"></i> Salvar Venda
@@ -1911,7 +2023,7 @@ export function Admin() {
                     </div>
                 </div>
 
-                <div class="flex gap-2 pt-2">
+                <div class="adm-modal-actions flex gap-2 pt-2">
                     <button type="button" onclick="closeEditFinModal()" class="flex-1 bg-zinc-200 hover:bg-zinc-300 text-zinc-800 font-bold uppercase py-2.5 rounded-lg text-xs cursor-pointer">Cancelar</button>
                     <button type="submit" class="flex-1 bg-black hover:bg-zinc-800 text-[#EBE3CB] font-bold uppercase py-2.5 rounded-lg text-xs flex items-center justify-center gap-1 cursor-pointer">
                         <i class="fa-solid fa-floppy-disk text-amber-500"></i> Atualizar Banco
@@ -2012,7 +2124,7 @@ export function Admin() {
                     <textarea id="edit-prod-desc" rows="3" class="w-full p-2.5 bg-zinc-50 text-zinc-900 border border-zinc-300 rounded-lg text-xs font-semibold focus:border-black focus:outline-none" required></textarea>
                 </div>
 
-                <div class="flex gap-2 pt-2">
+                <div class="adm-modal-actions flex gap-2 pt-2">
                     <button type="button" onclick="closeEditProductModal()" class="flex-1 bg-zinc-200 hover:bg-zinc-300 text-zinc-800 font-bold uppercase py-2.5 rounded-lg text-xs cursor-pointer">Cancelar</button>
                     <button type="submit" id="btn-save-edit-prod" class="flex-1 bg-black hover:bg-zinc-800 text-[#EBE3CB] font-bold uppercase py-2.5 rounded-lg text-xs flex items-center justify-center gap-1 cursor-pointer">
                         <i class="fa-solid fa-floppy-disk text-amber-500"></i> Salvar Alterações
