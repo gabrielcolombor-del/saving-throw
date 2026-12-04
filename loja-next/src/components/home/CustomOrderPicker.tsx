@@ -4,7 +4,7 @@ import { useState } from 'react';
 
 const OPTIONS = [
   { value: '49,90', label: 'Sem Pintura (Modelo cinza pronto para pintar)' },
-  { value: '99,90', label: 'Com Pintura Artística (Pintura feita à mão)' },
+  { value: '89,90', label: 'Com Pintura Artística (Pintura feita à mão)' },
   { value: '119,90', label: 'Com Pintura Artística + Caixa MDF de Luxo' },
 ];
 
