@@ -24,6 +24,8 @@ export default function ProductInteractive({ product, images }: { product: any, 
   const isArsenal = product.type === 'arsenal' || product.type === 'escudo';
   const OPTION_LABELS = isArsenal
     ? { heading: 'Escolha a Versão:', unpainted: ['Sem Personalização', 'Modelo padrão', 'Sem Personalização'], painted: ['Com Personalização', 'Feito para a sua mesa', 'Com Personalização'] }
+    : product.id === 'personalizada'
+    ? { heading: 'Escolha a Finalização:', unpainted: ['Sem Pintura', 'Resina cinza, sem caixa', 'Sem Pintura (Resina Cinza)'], painted: ['Com Pintura + Caixa', 'Pintura artística e caixa de MDF', 'Com Pintura Artística + Caixa de MDF Personalizada'] }
     : { heading: 'Escolha a Finalização:', unpainted: ['Sem Pintura', 'Resina Cinza Premium', 'Sem Pintura (Resina Cinza)'], painted: ['Com Pintura', 'Pintura Artística', 'Com Pintura Artística Feita à Mão'] };
   
   const frameRef = useRef<HTMLDivElement>(null);

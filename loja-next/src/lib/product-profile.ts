@@ -15,7 +15,7 @@ export function getProductProfile(p: any) {
           categoryBadge: p.category || 'Serviço Exclusivo',
           microBadges: [
               { icon: 'fa-wand-magic-sparkles', title: '100% Sob Medida', subtitle: 'Com seu personagem' },
-              { icon: 'fa-box', title: 'Caixa de MDF', subtitle: 'Gravada a laser' },
+              { icon: 'fa-box', title: 'Caixa de MDF', subtitle: 'Inclusa na versão com pintura' },
               { icon: 'fa-truck-fast', title: 'Envio Nacional', subtitle: 'Correios / Transportadora' }
           ],
           specs: [
@@ -27,7 +27,7 @@ export function getProductProfile(p: any) {
               {
                   icon: 'fa-brush',
                   title: 'Pintura & Caixa de Luxo',
-                  text: 'Pintura manual profissional detalhada e entrega em uma Caixa de MDF de Luxo cortada e gravada a laser com o nome, classe e símbolos do seu herói.'
+                  text: 'Na versão com pintura, a miniatura é pintada à mão e entregue em uma Caixa de MDF de Luxo, cortada e gravada a laser com o nome, classe e símbolos do seu herói.'
               },
               {
                   icon: 'fa-truck-fast',

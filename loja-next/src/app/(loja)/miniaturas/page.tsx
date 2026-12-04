@@ -100,7 +100,7 @@ export default async function MiniaturasPage(props: { searchParams?: Promise<{ [
                           <span className="text-amber-700 text-xs font-black tracking-widest uppercase mb-1 block">Serviço Exclusivo</span>
                           <h3 className="font-title text-4xl mb-3 text-parchment-dark">Dê Vida ao Seu Personagem</h3>
                           <p className="text-zinc-700 text-sm mb-6 leading-relaxed">
-                              Não jogue com modelos genéricos. Envie a referência do seu personagem e nós cuidamos do resto: escolha do modelo ideal, impressão em Resina Premium de altíssima definição e pintura artística profissional. Acompanha uma <strong>Caixa de MDF de Luxo</strong> gravada a laser com o nome, classe e símbolos do seu herói.
+                              Não jogue com modelos genéricos. Envie a referência do seu personagem e nós cuidamos do resto: escolha do modelo ideal, impressão em Resina Premium de altíssima definição e pintura artística profissional. A versão com pintura já vem com uma <strong>Caixa de MDF de Luxo</strong> gravada a laser com o nome, classe e símbolos do seu herói.
                           </p>
                       </div>
                       

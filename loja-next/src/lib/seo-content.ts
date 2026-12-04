@@ -24,7 +24,7 @@ export const HOME_FAQ: Faq[] = [
   FAQ_ENVIO,
   {
     q: 'Posso transformar o meu personagem em miniatura?',
-    a: 'Sim. Você envia uma imagem de referência do seu personagem, nós escolhemos ou adaptamos o modelo 3D ideal, imprimimos em resina premium e, se quiser, aplicamos pintura artística feita à mão. A miniatura pode vir em uma caixa de MDF gravada a laser com o nome, a classe e os símbolos do herói.',
+    a: 'Sim. Você envia uma imagem de referência do seu personagem, nós escolhemos ou adaptamos o modelo 3D ideal, imprimimos em resina premium e, se quiser, aplicamos pintura artística feita à mão. A versão com pintura já vem em uma caixa de MDF personalizada, gravada a laser com o nome, a classe e os símbolos do herói.',
   },
 ];
 
