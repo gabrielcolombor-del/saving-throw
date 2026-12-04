@@ -71,7 +71,7 @@ export default function Home() {
               Você não precisa mais jogar com um modelo genérico. Envie uma imagem de referência do seu personagem e nós cuidamos do resto: buscamos ou adaptamos o modelo ideal, imprimimos em Resina Premium e aplicamos uma pintura artística profissional.
             </p>
             <p className="text-zinc-700 text-lg mb-8">
-              Sua miniatura pode ser entregue acompanhada de uma <strong>Caixa de MDF de Luxo</strong>, cortada e gravada a laser com o nome, classe e os símbolos do seu herói. É o baú do tesouro definitivo para guardar o seu avatar.
+              A versão com pintura já vem com uma <strong>Caixa de MDF de Luxo</strong> personalizada para a sua miniatura, cortada e gravada a laser com o nome, classe e os símbolos do seu herói. É o baú do tesouro definitivo para guardar o seu avatar.
             </p>
 
             <CustomOrderPicker />

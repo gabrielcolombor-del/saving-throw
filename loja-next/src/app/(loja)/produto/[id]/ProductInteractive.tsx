@@ -24,6 +24,8 @@ export default function ProductInteractive({ product, images }: { product: any, 
   const isArsenal = product.type === 'arsenal' || product.type === 'escudo';
   const OPTION_LABELS = isArsenal
     ? { heading: 'Escolha a Versão:', unpainted: ['Sem Personalização', 'Modelo padrão', 'Sem Personalização'], painted: ['Com Personalização', 'Feito para a sua mesa', 'Com Personalização'] }
+    : product.id === 'personalizada'
+    ? { heading: 'Escolha a Finalização:', unpainted: ['Sem Pintura', 'Resina cinza, sem caixa', 'Sem Pintura (Resina Cinza)'], painted: ['Com Pintura + Caixa', 'Pintura artística e caixa de MDF', 'Com Pintura Artística + Caixa de MDF Personalizada'] }
     : { heading: 'Escolha a Finalização:', unpainted: ['Sem Pintura', 'Resina Cinza Premium', 'Sem Pintura (Resina Cinza)'], painted: ['Com Pintura', 'Pintura Artística', 'Com Pintura Artística Feita à Mão'] };
   
   const frameRef = useRef<HTMLDivElement>(null);
@@ -100,7 +102,7 @@ export default function ProductInteractive({ product, images }: { product: any, 
   return (
     <>
       {/* LADO ESQUERDO: GALERIA DE IMAGENS */}
-      <div className="w-full lg:w-[45%] flex flex-col gap-4 select-none">
+      <div className="min-w-0 lg:col-start-1 lg:row-start-1 lg:row-span-2 flex flex-col gap-4 select-none">
           <div 
             ref={frameRef} 
             className="relative w-full rounded-2xl overflow-hidden bg-zinc-200 border border-zinc-300 shadow-sm transition-all duration-300 group flex items-center justify-center aspect-[4/5] md:aspect-auto md:min-h-[500px]"
@@ -150,9 +152,9 @@ export default function ProductInteractive({ product, images }: { product: any, 
           )}
       </div>
 
-      {/* PAINEL DE COMPRA (Renderizado via Portal Simulado para compor o layout do pai, ou apenas retornado) */}
-      <div className="w-full lg:w-[55%] flex flex-col justify-end">
-          <div className="bg-white border-2 border-zinc-200 rounded-2xl p-6 md:p-8 shadow-xl mt-4 relative overflow-hidden">
+      {/* PAINEL DE COMPRA: segunda linha da coluna direita na grade da página */}
+      <div className="min-w-0 lg:col-start-2 lg:row-start-2">
+          <div className="bg-white border-2 border-zinc-200 rounded-2xl p-6 md:p-8 shadow-xl relative overflow-hidden">
               <div className="absolute top-0 left-0 w-full h-1.5 bg-gradient-to-r from-amber-600 via-amber-400 to-amber-600"></div>
 
               <div className="flex flex-col md:flex-row gap-6 md:items-end justify-between">

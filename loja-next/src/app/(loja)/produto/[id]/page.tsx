@@ -50,7 +50,7 @@ export async function generateMetadata({ params }: { params: Promise<{ id: strin
   if (!product) return { title: 'Produto não encontrado', robots: { index: false, follow: true } };
 
   return pageMetadata({
-    title: product.type === 'miniatura' ? `Miniatura ${product.name}` : product.name,
+    title: product.type === 'miniatura' && !/^miniatura/i.test(product.name) ? `Miniatura ${product.name}` : product.name,
     description: productDescription(product),
     path: `/produto/${encodeURIComponent(await canonicalId(product))}`,
     image: productImages(product)[0],
@@ -159,14 +159,15 @@ export default async function ProdutoPage({ params }: { params: Promise<{ id: st
                     </ol>
                 </nav>
 
-                <div className="flex flex-col lg:flex-row gap-10">
+                {/* No desktop: galeria à esquerda; à direita, informações em cima e painel de compra embaixo, sem sobreposição. */}
+                <div className="grid grid-cols-1 lg:grid-cols-[minmax(0,45fr)_minmax(0,55fr)] lg:grid-rows-[auto_1fr] gap-10 lg:gap-y-6">
                     
                     {/* GALERIA E PAINEL INTERATIVO (CLIENT COMPONENT) */}
                     <ProductInteractive product={product} images={rawImages} />
                     
-                    {/* INFORMAÇÕES DO PRODUTO (RENDERIZADO NO SERVIDOR - Apenas movido para cima do painel usando flex order) */}
-                    <div className="w-full lg:w-[55%] flex flex-col justify-start lg:absolute lg:top-24 lg:right-0 lg:pr-[max(1rem,calc((100vw-72rem)/2+1rem))] lg:pl-10 pointer-events-none">
-                        <div className="pointer-events-auto">
+                    {/* INFORMAÇÕES DO PRODUTO (RENDERIZADO NO SERVIDOR) */}
+                    <div className="min-w-0 lg:col-start-2 lg:row-start-1">
+                        <div>
                             <h1 className="text-3xl md:text-5xl font-title text-zinc-900 mb-2 leading-tight">{product.name}</h1>
                             <p className="text-zinc-500 font-bold uppercase tracking-widest text-xs mb-3">{profile.typeLabel}</p>
 
@@ -200,7 +201,7 @@ export default async function ProdutoPage({ params }: { params: Promise<{ id: st
                             </div>
 
                             {/* Micro-Badges de Vantagem */}
-                            <div className="grid grid-cols-2 sm:grid-cols-3 gap-3 mb-8">
+                            <div className="grid grid-cols-2 sm:grid-cols-3 gap-3">
                                 {profile.microBadges.map((b, i) => (
                                     <div key={i} className="bg-zinc-50 border border-zinc-200 p-3 rounded-lg">
                                         <i className={`fa-solid ${b.icon} text-amber-600 text-base mb-1 block`}></i>
