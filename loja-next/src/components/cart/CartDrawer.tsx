@@ -93,7 +93,10 @@ export function CartDrawer({ onNavigate }: { onNavigate?: () => void }) {
               </div>
             ) : account.status === 'guest' ? (
               <div className="px-5 py-3 border-b border-zinc-200 bg-zinc-50 flex flex-col items-center gap-2">
-                <p className="text-xs text-zinc-600 text-center">Entre com o Google para salvar seu carrinho e continuar em qualquer aparelho.</p>
+                <p className="text-xs text-zinc-600 text-center">
+                  <strong>Faça login para salvar seu carrinho</strong> e aproveitar os outros recursos do site, como suas mesas de efeitos sonoros.
+                  <span className="block text-[11px] text-zinc-400 mt-0.5">Opcional: dá para fechar o pedido sem entrar.</span>
+                </p>
                 <GoogleSignInButton />
               </div>
             ) : null}
