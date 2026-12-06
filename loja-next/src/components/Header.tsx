@@ -3,6 +3,7 @@
 import { useState } from 'react';
 import Link from 'next/link';
 import { usePathname } from 'next/navigation';
+import { CartDrawer } from '@/components/cart/CartDrawer';
 
 export function Header() {
   const [menuOpen, setMenuOpen] = useState(false);
@@ -21,7 +22,7 @@ export function Header() {
         <span><strong>FRETE GRÁTIS</strong> para todo o Brasil em compras a partir de <strong>R$ 149,00</strong>!</span>
       </div>
       <header className="bg-parchment text-black sticky top-0 z-50 shadow-md border-b border-black/10">
-        <div className="container mx-auto px-4 py-4 flex flex-col md:flex-row justify-between items-center gap-4">
+        <div className="relative container mx-auto px-4 py-4 flex flex-col md:flex-row justify-between items-center gap-4">
         <div className="flex justify-between items-center w-full md:w-auto">
           <Link href="/" onClick={() => setMenuOpen(false)} className="flex items-center text-2xl md:text-3xl tracking-wide font-title drop-shadow-sm">
             Saving Throw
@@ -47,6 +48,11 @@ export function Header() {
           <a href="https://wa.me/5527997947604" target="_blank" rel="noreferrer" onClick={() => setMenuOpen(false)} className="w-full md:w-auto bg-black text-[#EBE3CB] hover:bg-zinc-800 hover:text-white transition-all px-4 py-2 rounded text-xs font-bold uppercase tracking-wider flex items-center justify-center gap-2 shadow-sm shrink-0">
             <i className="fa-brands fa-whatsapp text-sm"></i> Fale Conosco
           </a>
+        </div>
+
+        {/* Um só carrinho: no celular fica ao lado do menu; no desktop, no fim da barra. */}
+        <div className="absolute right-14 top-3.5 md:static md:-ml-2">
+          <CartDrawer onNavigate={() => setMenuOpen(false)} />
         </div>
       </div>
     </header>

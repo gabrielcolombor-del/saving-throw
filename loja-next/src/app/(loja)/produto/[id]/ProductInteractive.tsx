@@ -2,14 +2,14 @@
 
 import React, { useState, useEffect, useRef } from 'react';
 import { EdgeFill } from '@/components/EdgeFill';
+import { AddToCartButton } from '@/components/cart/AddToCartButton';
+import { WHATSAPP_NUMBER } from '@/lib/site';
 
 function formatPrice(val: any) {
   return Number(val || 0).toFixed(2).replace('.', ',');
 }
 
 export default function ProductInteractive({ product, images }: { product: any, images: string[] }) {
-  const WHATSAPP_NUMBER = "5527997947604";
-  
   const [currentSlide, setCurrentSlide] = useState(0);
   const [isModalOpen, setIsModalOpen] = useState(false);
   const [selectedOption, setSelectedOption] = useState<'unpainted' | 'painted'>('unpainted');
@@ -202,6 +202,17 @@ export default function ProductInteractive({ product, images }: { product: any, 
                   </div>
 
                   <div className="w-full md:w-auto flex flex-col gap-3">
+                      {/* A personalizada depende de conversa (referências, tamanho), então segue só pelo WhatsApp. */}
+                      {product.id !== 'personalizada' && (
+                          <AddToCartButton
+                              id={String(product.id)}
+                              name={product.name}
+                              option={selectedTitle}
+                              price={Number(currentPrice) || 0}
+                              image={images[0] || ''}
+                              className="text-sm md:text-base py-4 md:py-5 px-8 rounded-xl shadow-md whitespace-nowrap"
+                          />
+                      )}
                       <a href={getWhatsAppLink()} target="_blank" rel="noreferrer" className="bg-black hover:bg-zinc-800 text-[#EBE3CB] text-sm md:text-base font-bold uppercase tracking-wider py-4 md:py-5 px-8 rounded-xl flex items-center justify-center gap-3 transition-all shadow-md hover:shadow-xl hover:-translate-y-1 text-center whitespace-nowrap border border-black group cursor-pointer">
                           <i className="fa-brands fa-whatsapp text-xl text-green-500 group-hover:scale-110 transition-transform"></i>
                           Encomendar Agora

@@ -1,6 +1,7 @@
 import Link from 'next/link';
 import { EdgeFill } from '@/components/EdgeFill';
 import { kitDiscountPct } from '@/lib/kit-discount';
+import { AddToCartButton } from '@/components/cart/AddToCartButton';
 
 /* Grade de cards + paginação do catálogo de miniaturas (página geral e páginas de categoria). */
 
@@ -50,7 +51,8 @@ export function MiniaturasGrid({
               } catch {}
             }
             return (
-              <Link href={`/produto/${p.id}`} key={p.id} className="bg-white border border-zinc-200 rounded-lg overflow-hidden shadow-xs hover:shadow-lg transition-all group flex flex-col h-full cursor-pointer hover:-translate-y-1">
+              <div key={p.id} className="bg-white border border-zinc-200 rounded-lg overflow-hidden shadow-xs hover:shadow-lg transition-all group flex flex-col h-full hover:-translate-y-1">
+              <Link href={`/produto/${p.id}`} className="flex flex-col flex-1 cursor-pointer">
                 <div className="relative aspect-[4/5] overflow-hidden bg-zinc-100" style={{ aspectRatio: '4/5' }}>
                   {/* Foto inteira (sem cortar a miniatura); as sobras repetem a borda da própria foto. */}
                   <EdgeFill src={firstImg} />
@@ -87,12 +89,27 @@ export function MiniaturasGrid({
                         </div>
                       </>
                     )}
-                    <div className="block w-full text-center bg-black hover:bg-zinc-800 text-[#EBE3CB] text-[10px] font-bold uppercase py-2.5 rounded-md transition-colors shadow-xs">
-                      Saiba Mais
-                    </div>
                   </div>
                 </div>
               </Link>
+              {/* Botões fora do link: um <button> dentro de <a> é HTML inválido. */}
+              <div className="px-4 pb-4 flex flex-col gap-2">
+                {p.id !== 'personalizada' && (
+                  <AddToCartButton
+                    compact
+                    id={String(p.id)}
+                    name={p.name}
+                    option={p.type === 'pacote' ? 'PACOTE ESPECIAL' : 'Impressão 3D em Resina (sem pintura)'}
+                    price={Number(p.type === 'pacote' ? p.price : p.price_unpainted || p.price) || 0}
+                    image={firstImg}
+                    className="w-full text-[10px] py-2.5 rounded-md shadow-xs"
+                  />
+                )}
+                <Link href={`/produto/${p.id}`} className="block w-full text-center bg-black hover:bg-zinc-800 text-[#EBE3CB] text-[10px] font-bold uppercase py-2.5 rounded-md transition-colors shadow-xs">
+                  Saiba Mais
+                </Link>
+              </div>
+              </div>
             );
           })}
         </div>

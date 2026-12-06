@@ -16,7 +16,10 @@ export const OG_SIZE = { width: 1200, height: 630 };
 export const LOGO_PATH = '/assets/imagens/logo quadrada.png';
 
 export const INSTAGRAM_URL = 'https://instagram.com/savingthrowrpg';
-export const WHATSAPP_URL = 'https://wa.me/5527997947604';
+export const WHATSAPP_NUMBER = '5527997947604';
+export const WHATSAPP_URL = `https://wa.me/${WHATSAPP_NUMBER}`;
+/** Valor mínimo do pedido para frete grátis (o mesmo do aviso no topo do site). */
+export const FREE_SHIPPING_MIN = 149;
 
 type PageMetaInput = {
   title: string;
