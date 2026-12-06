@@ -4,12 +4,15 @@ import { useEffect, useState } from 'react';
 import Link from 'next/link';
 import { FREE_SHIPPING_MIN } from '@/lib/site';
 import { brl, cartCount, cartTotal, cartWhatsAppLink, clearCart, removeFromCart, setQty, useCart } from '@/lib/cart';
+import { loadAccount, logout, useAccount } from '@/lib/account-client';
+import { GoogleSignInButton } from '@/components/account/GoogleSignInButton';
 import { OPEN_CART_EVENT } from './AddToCartButton';
 
 /* Ícone do carrinho (com contador) + gaveta lateral com os itens e o fechamento pelo WhatsApp. */
 
 export function CartDrawer({ onNavigate }: { onNavigate?: () => void }) {
   const items = useCart();
+  const account = useAccount();
   const [open, setOpen] = useState(false);
   const [name, setName] = useState('');
   const [notes, setNotes] = useState('');
@@ -17,6 +20,11 @@ export function CartDrawer({ onNavigate }: { onNavigate?: () => void }) {
   const count = cartCount(items);
   const total = cartTotal(items);
   const missing = Math.max(0, FREE_SHIPPING_MIN - total);
+
+  // Descobre se já há sessão (feita na loja ou na mesa de sons) e traz o carrinho salvo.
+  useEffect(() => {
+    loadAccount();
+  }, []);
 
   useEffect(() => {
     const onOpen = () => setOpen(true);
@@ -66,6 +74,29 @@ export function CartDrawer({ onNavigate }: { onNavigate?: () => void }) {
                 <i className="fa-solid fa-xmark"></i>
               </button>
             </div>
+
+            {/* Conta: a mesma da mesa de Efeitos Sonoros. */}
+            {account.status === 'user' && account.user ? (
+              <div className="flex items-center gap-3 px-5 py-3 border-b border-zinc-200 bg-zinc-50">
+                {account.user.avatarUrl ? (
+                  <img src={account.user.avatarUrl} alt="" referrerPolicy="no-referrer" className="w-8 h-8 rounded-full object-cover" />
+                ) : (
+                  <span className="w-8 h-8 rounded-full bg-zinc-200 flex items-center justify-center"><i className="fa-solid fa-user text-zinc-500 text-sm"></i></span>
+                )}
+                <div className="flex-1 min-w-0">
+                  <p className="text-sm font-bold truncate">{account.user.name}</p>
+                  <p className="text-[11px] text-emerald-700"><i className="fa-solid fa-cloud mr-1"></i>Carrinho salvo na sua conta</p>
+                </div>
+                <button type="button" onClick={() => logout()} className="text-xs text-zinc-500 hover:text-red-600 underline cursor-pointer">
+                  Sair
+                </button>
+              </div>
+            ) : account.status === 'guest' ? (
+              <div className="px-5 py-3 border-b border-zinc-200 bg-zinc-50 flex flex-col items-center gap-2">
+                <p className="text-xs text-zinc-600 text-center">Entre com o Google para salvar seu carrinho e continuar em qualquer aparelho.</p>
+                <GoogleSignInButton />
+              </div>
+            ) : null}
 
             {items.length === 0 ? (
               <div className="flex-1 flex flex-col items-center justify-center gap-4 p-8 text-center">
@@ -128,7 +159,7 @@ export function CartDrawer({ onNavigate }: { onNavigate?: () => void }) {
                     <input
                       value={name}
                       onChange={(e) => setName(e.target.value)}
-                      placeholder="Seu nome (opcional)"
+                      placeholder={account.user ? `Seu nome (${account.user.name})` : 'Seu nome (opcional)'}
                       className="w-full border border-zinc-300 rounded-lg px-3 py-2 text-sm bg-white"
                     />
                     <textarea
@@ -148,7 +179,7 @@ export function CartDrawer({ onNavigate }: { onNavigate?: () => void }) {
                   </div>
 
                   <a
-                    href={cartWhatsAppLink(items, { name, notes })}
+                    href={cartWhatsAppLink(items, { name: name || account.user?.name, notes })}
                     target="_blank"
                     rel="noreferrer"
                     className="w-full bg-black hover:bg-zinc-800 text-[#EBE3CB] font-bold uppercase tracking-wider py-4 rounded-xl flex items-center justify-center gap-3 transition-colors"

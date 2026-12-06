@@ -9,9 +9,9 @@ import {
   sessionsConfigured,
   signGmSession,
   storedProfileId,
-  verifyGoogleCredential,
   verifyPassword,
 } from '@/lib/gm-auth';
+import { upsertGoogleUser } from '@/lib/account';
 import { clearFailures, clientIp, isBlocked, recordFailure } from '@/lib/rate-limit';
 
 const GM_LIMIT = { max: 10, windowMinutes: 15 };
@@ -122,43 +122,18 @@ async function handle(request: Request) {
       if (!body.credential || typeof body.credential !== 'string') {
         return err('Token do Google ausente. Atualize a página e tente de novo.', 400);
       }
-      let g;
+      // Mesma rotina do login da loja (lib/account.ts): uma conta só para mesa e carrinho.
+      let user: Row;
       try {
-        g = await verifyGoogleCredential(body.credential);
+        user = await upsertGoogleUser(body.credential);
       } catch (e) {
         console.warn('Token do Google recusado:', (e as Error).message);
         return err('Não foi possível validar o login com o Google.', 401);
       }
 
-      const email = g.email!.toLowerCase().trim();
-      const name = g.name || 'Mestre de RPG';
-      const avatar = g.picture || '';
-
-      // 1) mesmo ID do Google  2) mesmo e-mail (conta criada por e-mail/senha ou login antigo)  3) conta nova
-      let user: Row | undefined = (await pool.query('SELECT * FROM users WHERE id = $1', [g.sub])).rows[0];
-      if (!user) user = (await pool.query('SELECT * FROM users WHERE email = $1', [email])).rows[0];
-
-      if (user) {
-        user = (
-          await pool.query(
-            `UPDATE users SET name = COALESCE(NULLIF(name, ''), $2), avatar_url = $3 WHERE id = $1 RETURNING *`,
-            [user.id, name, avatar],
-          )
-        ).rows[0];
-      } else {
-        user = (
-          await pool.query(`INSERT INTO users (id, email, name, avatar_url) VALUES ($1, $2, $3, $4) RETURNING *`, [
-            g.sub,
-            email,
-            name,
-            avatar,
-          ])
-        ).rows[0];
-      }
-
       return withSession(
-        { success: true, user: publicUser(user!, true), profiles: await ensureDefaultProfile(user!.id), source: 'database' },
-        user!.id,
+        { success: true, user: publicUser(user, true), profiles: await ensureDefaultProfile(user.id), source: 'database' },
+        user.id,
       );
     }
 
