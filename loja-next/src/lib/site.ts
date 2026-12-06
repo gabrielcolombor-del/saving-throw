@@ -20,6 +20,9 @@ export const WHATSAPP_NUMBER = '5527997947604';
 export const WHATSAPP_URL = `https://wa.me/${WHATSAPP_NUMBER}`;
 /** Valor mínimo do pedido para frete grátis (o mesmo do aviso no topo do site). */
 export const FREE_SHIPPING_MIN = 149;
+/** Client ID público do "Entrar com Google" (o mesmo da mesa de Efeitos Sonoros e da loja). */
+export const GOOGLE_CLIENT_ID =
+  process.env.NEXT_PUBLIC_GOOGLE_CLIENT_ID || '22187490404-7u85b4bssb2nn6jfntvhopbloco5vbak.apps.googleusercontent.com';
 
 type PageMetaInput = {
   title: string;

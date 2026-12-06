@@ -1,6 +1,7 @@
 import crypto from 'crypto';
 import jwt from 'jsonwebtoken';
 import { OAuth2Client, type TokenPayload } from 'google-auth-library';
+import { GOOGLE_CLIENT_ID as PUBLIC_GOOGLE_CLIENT_ID } from '@/lib/site';
 
 /*
  * Sessão dos mestres da página Efeitos Sonoros.
@@ -17,8 +18,7 @@ export const GM_COOKIE = 'st_gm';
 const SESSION_TTL_SECONDS = 30 * 24 * 60 * 60;
 
 // Client ID público do botão "Entrar com Google" (o mesmo usado na página).
-export const GOOGLE_CLIENT_ID =
-  process.env.GOOGLE_CLIENT_ID || '22187490404-7u85b4bssb2nn6jfntvhopbloco5vbak.apps.googleusercontent.com';
+export const GOOGLE_CLIENT_ID = process.env.GOOGLE_CLIENT_ID || PUBLIC_GOOGLE_CLIENT_ID;
 
 function sessionSecret(): string | null {
   const s = process.env.GM_SESSION_SECRET || process.env.JWT_SECRET;

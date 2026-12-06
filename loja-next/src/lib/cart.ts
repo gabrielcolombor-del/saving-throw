@@ -5,8 +5,10 @@ import { FREE_SHIPPING_MIN, WHATSAPP_NUMBER } from '@/lib/site';
 
 /*
  * Carrinho da loja, guardado no navegador do cliente (localStorage).
+ * Com login (Google, a mesma conta da mesa de Efeitos Sonoros), cada mudança também
+ * é salva na conta: o carrinho acompanha o cliente em qualquer aparelho.
  * Por enquanto o fechamento manda a lista pelo WhatsApp; depois o mesmo
- * conteúdo vira o pedido do checkout com login + Stripe.
+ * conteúdo vira o pedido do checkout com Stripe.
  */
 
 export type CartItem = {
@@ -41,7 +43,7 @@ function load() {
   }
 }
 
-function commit(next: CartItem[]) {
+function commit(next: CartItem[], { skipRemote = false } = {}) {
   items = next;
   try {
     window.localStorage.setItem(STORAGE_KEY, JSON.stringify(next));
@@ -49,6 +51,57 @@ function commit(next: CartItem[]) {
     /* navegador sem storage (aba anônima restrita): o carrinho vale só nesta visita */
   }
   listeners.forEach((l) => l());
+  if (remote && !skipRemote) scheduleRemoteSave();
+}
+
+/* ---------- Carrinho salvo na conta ---------- */
+
+export const SESSION_EXPIRED_EVENT = 'st-session-expired';
+let remote = false;
+let saveTimer: ReturnType<typeof setTimeout> | null = null;
+
+function scheduleRemoteSave() {
+  if (saveTimer) clearTimeout(saveTimer);
+  saveTimer = setTimeout(async () => {
+    saveTimer = null;
+    try {
+      const res = await fetch('/api/account?action=save_cart', {
+        method: 'POST',
+        credentials: 'same-origin',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ items }),
+      });
+      if (res.status === 401) {
+        remote = false;
+        window.dispatchEvent(new Event(SESSION_EXPIRED_EVENT));
+      }
+    } catch {
+      /* sem rede: o carrinho continua no navegador e vai na próxima mudança */
+    }
+  }, 600);
+}
+
+/** Ao entrar: junta o carrinho deste navegador com o salvo na conta e passa a salvar as mudanças. */
+export function attachRemoteCart(serverItems: CartItem[]) {
+  load();
+  const merged = new Map<string, CartItem>();
+  for (const i of serverItems) merged.set(i.key, i);
+  for (const i of items) {
+    const prev = merged.get(i.key);
+    merged.set(i.key, prev ? { ...i, qty: Math.max(prev.qty, i.qty) } : i);
+  }
+  const next = Array.from(merged.values());
+  const changed = JSON.stringify(next) !== JSON.stringify(serverItems);
+  remote = true;
+  commit(next, { skipRemote: !changed });
+}
+
+/** Ao sair: para de salvar e limpa o carrinho deste navegador (ele continua guardado na conta). */
+export function detachRemoteCart() {
+  remote = false;
+  if (saveTimer) clearTimeout(saveTimer);
+  saveTimer = null;
+  commit(EMPTY, { skipRemote: true });
 }
 
 function subscribe(listener: () => void) {

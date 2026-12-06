@@ -2295,7 +2295,16 @@ export function Sons() {
         // Ao abrir a página logado, busca as mesas e sons deste mestre no servidor
         // (assim cada mestre vê as próprias mesas em qualquer aparelho).
         async function refreshFromServer() {
-            if (!currentUser) return;
+            if (!currentUser) {
+                // Login feito na loja (carrinho) vale aqui também: é a mesma conta e o mesmo cookie.
+                try {
+                    var meResp = await fetch('/api/gm-profiles?action=me', { credentials: 'same-origin' });
+                    if (!meResp.ok) return;
+                    var meData = await meResp.json();
+                    if (meData && meData.success && meData.user) applyUserData(meData.user, meData.profiles);
+                } catch (e) {}
+                return;
+            }
             try {
                 var resp = await fetch('/api/gm-profiles?action=me', { credentials: 'same-origin' });
                 if (resp.status === 401) { onSessionExpired(); return; }
