@@ -259,35 +259,6 @@ textarea.entrada {
   line-height: 1;
 }
 
-.segmentos {
-  display: flex;
-  border: 1.5px solid var(--sangue);
-  border-radius: 4px;
-  overflow: hidden;
-}
-.segmento {
-  flex: 1;
-  min-height: 2.35rem;
-  padding: 0.25rem 0.6rem;
-  border: 0;
-  background: transparent;
-  font-size: 0.95rem;
-}
-.segmento + .segmento {
-  border-left: 1.5px solid var(--sangue);
-}
-.segmento:hover {
-  background: var(--rosa);
-}
-.mesa .segmento[aria-pressed='true'],
-.mesa .segmento[aria-pressed='true']:hover {
-  background: var(--sangue);
-  color: var(--papel);
-}
-.segmento:focus-visible {
-  outline-offset: -4px;
-}
-
 /* ---------- Login ---------- */
 
 .login {
@@ -447,9 +418,6 @@ textarea.entrada {
   line-height: 1;
   color: var(--sangue);
 }
-.mesa button.atributoCaixa:hover:not(:disabled) {
-  background: var(--rosa);
-}
 .atributoNome {
   font-size: 1.55rem;
 }
@@ -468,10 +436,7 @@ textarea.entrada {
   display: flex;
   align-items: center;
   gap: 0.5rem;
-  border: 0;
-  background: none;
   padding: 0.15rem 0;
-  text-align: left;
 }
 .mesa .antecedenteNome {
   font-family: var(--titulo);
@@ -483,16 +448,6 @@ textarea.entrada {
   font-size: 0.95rem;
   width: 1.3rem;
   text-align: center;
-}
-.mesa button.antecedenteNome:hover:not(:disabled) {
-  color: var(--sangue-vivo);
-  text-decoration: underline;
-  text-decoration-thickness: 2px;
-  text-underline-offset: 4px;
-}
-.mesa button.antecedenteNome:disabled,
-.mesa button.atributoCaixa:disabled {
-  cursor: default;
 }
 
 .bolinhas {
@@ -581,10 +536,6 @@ textarea.entrada {
   font-size: 2.3rem;
   line-height: 1;
 }
-.naipeVermelho {
-  color: var(--sangue-vivo);
-}
-
 .movimentos {
   display: grid;
   gap: 1rem 2rem;
@@ -760,87 +711,32 @@ textarea.entrada {
 .registro + .registro {
   border-top: 1.5px dotted var(--linha);
 }
-.registroResultado {
-  font-weight: 700;
-  color: var(--sangue-vivo);
-}
-
-.resultado {
-  position: fixed;
-  inset: auto 1rem 1rem;
-  z-index: 60;
-  width: min(26rem, calc(100% - 2rem));
-  margin: 0 auto;
-  filter: drop-shadow(0 12px 28px rgb(58 20 19 / 0.45));
-  animation: subir 0.25s ease-out;
-}
-@keyframes subir {
-  from {
-    transform: translateY(1.5rem);
-    opacity: 0;
-  }
-}
-.dados {
+/* Faixa da visualização da tela do jogador (só leitura) */
+.faixaVisao {
+  position: sticky;
+  top: 0;
+  z-index: 50;
   display: flex;
-  align-items: center;
   flex-wrap: wrap;
-  gap: 0.6rem;
-  margin: 0.7rem 0;
-}
-.dado {
-  display: grid;
-  place-items: center;
-  width: 3.2rem;
-  height: 3.2rem;
-  border-radius: 8px;
-  font-family: var(--titulo);
-  font-size: 2rem;
-  line-height: 1;
-}
-.dadoEsperanca {
-  background: var(--papel);
-  color: var(--sangue);
-}
-.dadoMedo {
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.6rem 1rem;
+  padding: 0.6rem clamp(1rem, 3vw, 2rem);
   background: #2c0709;
   color: var(--papel);
 }
-.dadoFora {
-  border: 2px dashed var(--rosa);
-  opacity: 0.55;
-  width: 2.5rem;
-  height: 2.5rem;
-  font-size: 1.4rem;
-}
-.dadoBloco {
-  display: grid;
-  justify-items: center;
-  gap: 0.2rem;
-  font-size: 0.85rem;
-}
-.total {
-  margin-left: auto;
-  font-family: var(--titulo);
-  font-size: 3.6rem;
-  line-height: 0.9;
-}
-.faixaErro {
-  position: fixed;
-  inset: auto 1rem 1rem;
-  z-index: 70;
-  width: fit-content;
-  max-width: calc(100% - 2rem);
-  margin: 0 auto;
-  padding: 0.7rem 1.1rem;
-  background: #2c0709;
+.mesa .faixaVisao .botaoClaro {
+  border-color: var(--rosa);
   color: var(--papel);
-  border-radius: 4px;
 }
-
-@media (prefers-reduced-motion: reduce) {
-  .resultado {
-    animation: none;
-  }
+.mesa .faixaVisao .botaoClaro:hover {
+  background: var(--sangue-vivo);
+}
+.contaBotoes {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: flex-end;
+  gap: 0.5rem;
 }
 
 /* No celular o nome da arma ocupa a linha inteira; espaço e dano ficam embaixo. */
@@ -852,4 +748,23 @@ textarea.entrada {
   .tabelaArmas .tabelaLinha > :first-child {
     grid-column: 1 / -1;
   }
+  .conta {
+    grid-template-columns: minmax(0, 1fr);
+  }
+  .contaBotoes {
+    justify-content: flex-start;
+  }
+}
+
+.faixaErro {
+  position: fixed;
+  inset: auto 1rem 1rem;
+  z-index: 70;
+  width: fit-content;
+  max-width: calc(100% - 2rem);
+  margin: 0 auto;
+  padding: 0.7rem 1.1rem;
+  background: #2c0709;
+  color: var(--papel);
+  border-radius: 4px;
 }

@@ -25,7 +25,6 @@ export const ANTECEDENTES = [
 
 export type AtributoId = (typeof ATRIBUTOS)[number]['id'];
 export type AntecedenteId = (typeof ANTECEDENTES)[number]['id'];
-export type AlvoId = AtributoId | AntecedenteId;
 
 export const EFEITOS_DOR = [
   ['Atordoamento', '-1 Ação de Combate no próximo turno.'],
@@ -47,23 +46,14 @@ export const FIDELIDADE = [
 
 /** O que os jogadores podem fazer sozinhos; o mestre liga e desliga cada uma. */
 export const PERMISSOES = [
-  { id: 'rolar', nome: 'Rolar testes livremente', dica: 'Desligado, só rolam quando você pedir um teste.' },
-  { id: 'condicoes', nome: 'Marcar dor, vida e recursos', dica: 'Círculos, ações, movimentos e usos de habilidade.' },
-  { id: 'pontos', nome: 'Gastar Esperança e Cartas de Sina', dica: 'O ganho é sempre do sistema ou seu.' },
+  { id: 'condicoes', nome: 'Marcar dor, vida e recursos', dica: 'Círculos de dor e vida, montaria e usos de habilidade.' },
+  { id: 'pontos', nome: 'Anotar Esperança, Cartas de Sina e XP', dica: 'Os dados rolam na mesa; aqui cada um anota o que ganhou ou gastou.' },
   { id: 'inventario', nome: 'Editar itens, armas e anotações', dica: 'Inclui nome, conceito e nome da montaria.' },
   { id: 'evoluir', nome: 'Subir de nível com XP', dica: 'O sistema cobra o XP e só libera movimentos válidos.' },
 ] as const;
 export type PermissaoId = (typeof PERMISSOES)[number]['id'];
 export type Permissoes = Record<PermissaoId, boolean>;
 
-export type Modo = 'normal' | 'vantagem' | 'desvantagem';
-export const MODOS: { id: Modo; nome: string }[] = [
-  { id: 'normal', nome: 'Normal' },
-  { id: 'vantagem', nome: 'Vantagem' },
-  { id: 'desvantagem', nome: 'Desvantagem' },
-];
-
-export type Pedido = { alvo: AlvoId; modo: Modo; ajuste: number; motivo: string };
 export type Item = { nome: string; espaco: string };
 export type Arma = { nome: string; espaco: string; dano: string };
 export type Recurso = { id: string; nome: string; usado: number; max: number };
@@ -81,10 +71,7 @@ export type Ficha = {
   /** Círculos riscados (não os restantes), como na ficha de papel */
   dor: number;
   vida: number;
-  movimentosUsados: number;
-  acoesUsadas: number;
   defesa: number;
-  iniciativa: string;
   esperanca: number;
   sina: number;
   /** Movimentos aprendidos ao evoluir; os iniciais da classe são sempre dela */
@@ -95,28 +82,11 @@ export type Ficha = {
   armas: Arma[];
   montaria: { nome: string; potencia: number; resistencia: number; fidelidade: number; dor: number; vida: number };
   anotacoes: string;
-  emCena: boolean;
-  pedido: Pedido | null;
 };
 
 export type FichaCompleta = Ficha & { id: string; tipo: 'pj' | 'npc'; segredo?: string };
 
-export type Rolagem = {
-  quem: string;
-  alvo: AlvoId;
-  modo: Modo;
-  dados: number[];
-  descartado: number | null;
-  esperanca: number;
-  medo: number;
-  valor: number;
-  ajuste: number;
-  total: number;
-  resultado: 'triunfo' | 'sucesso' | 'parcial' | 'falha' | 'desastre';
-  ganhos: string[];
-  motivo: string;
-};
-export type Registro = { id: number; quando: string; secreto: boolean; texto: string; rolagem: Rolagem | null };
+export type Registro = { id: number; quando: string; secreto: boolean; texto: string };
 
 export type Conta = { usuario: string; fichaId: string; temSenha: boolean };
 
@@ -129,20 +99,11 @@ export type EstadoJogador = {
 export type EstadoMestre = {
   papel: 'mestre';
   fichas: FichaCompleta[];
-  medo: number;
   permissoes: Permissoes;
   registros: Registro[];
   contas: Conta[];
 };
 export type Estado = EstadoJogador | EstadoMestre;
-
-export const RESULTADOS: Record<Rolagem['resultado'], { nome: string; texto: string }> = {
-  triunfo: { nome: 'Triunfo', texto: 'Sucesso crítico: tudo sai melhor que a encomenda.' },
-  sucesso: { nome: 'Sucesso total', texto: 'A ação é bem-sucedida, sem complicações.' },
-  parcial: { nome: 'Sucesso parcial', texto: 'Funciona, mas com um custo ou uma escolha difícil.' },
-  falha: { nome: 'Falha', texto: 'Dá errado e o pior acontece, mas você aprende com o erro.' },
-  desastre: { nome: 'Desastre', texto: 'Falha crítica: o Oeste cobra caro.' },
-};
 
 /* ---------- Contas da ficha ---------- */
 
@@ -161,12 +122,8 @@ export const custoNivel = (nivel: number) => 6 + nivel * 2;
 
 const soma = (o: Record<string, number>) => Object.values(o).reduce((a, b) => a + b, 0);
 
-export const nomeAlvo = (id: AlvoId) =>
-  ATRIBUTOS.find((a) => a.id === id)?.nome ?? ANTECEDENTES.find((a) => a.id === id)?.nome ?? id;
-
 export const ehAtributo = (id: unknown): id is AtributoId => ATRIBUTOS.some((a) => a.id === id);
 export const ehAntecedente = (id: unknown): id is AntecedenteId => ANTECEDENTES.some((a) => a.id === id);
-export const valorAlvo = (f: Ficha, id: AlvoId) => (ehAtributo(id) ? f.atributos[id] : f.antecedentes[id]);
 
 export type Distribuicao = {
   atributos: Record<AtributoId, number>;
@@ -196,36 +153,6 @@ export function movimentosDisponiveis(f: Ficha): Movimento[] {
   if (!classe) return [];
   const lista = f.nivel + 1 >= 6 ? [...classe.evolucao, ...classe.avancados] : classe.evolucao;
   return lista.filter((m) => !f.aprendidos.includes(m.id) && (!m.exige || f.aprendidos.includes(m.exige)));
-}
-
-/* ---------- Dados ---------- */
-
-/**
- * Teste de 2d6 (Esperança + Medo). Com Vantagem/Desvantagem são 3d6 e sai o menor/maior;
- * o livro deixa o jogador escolher qual dado é qual, então o maior vira Esperança.
- * `d6` vem de fora para o servidor usar o gerador seguro dele.
- */
-export function resolverTeste(d6: () => number, modo: Modo, valor: number, ajuste: number) {
-  let dados = [d6(), d6()];
-  let descartado: number | null = null;
-  if (modo !== 'normal') {
-    const ordem = [...dados, d6()].sort((a, b) => b - a);
-    descartado = modo === 'vantagem' ? ordem[2] : ordem[0];
-    dados = modo === 'vantagem' ? [ordem[0], ordem[1]] : [ordem[1], ordem[2]];
-  }
-  const [esperanca, medo] = dados;
-  const total = esperanca + medo + valor + ajuste;
-  const resultado: Rolagem['resultado'] =
-    esperanca === medo
-      ? esperanca >= 4
-        ? 'triunfo'
-        : 'desastre'
-      : total >= 10
-        ? 'sucesso'
-        : total >= 7
-          ? 'parcial'
-          : 'falha';
-  return { dados, descartado, esperanca, medo, total, resultado };
 }
 
 /* ---------- Fichas novas ---------- */
@@ -264,10 +191,7 @@ export function fichaNova(nome: string, classe: string | null, criacao: boolean)
     },
     dor: 0,
     vida: 0,
-    movimentosUsados: 0,
-    acoesUsadas: 0,
     defesa: 5,
-    iniciativa: '',
     esperanca: 0,
     sina: 0,
     aprendidos: [],
@@ -277,8 +201,6 @@ export function fichaNova(nome: string, classe: string | null, criacao: boolean)
     armas: [],
     montaria: { nome: '', potencia: 0, resistencia: 0, fidelidade: 0, dor: 0, vida: 0 },
     anotacoes: '',
-    emCena: false,
-    pedido: null,
   };
   sincronizarRecursos(f);
   return f;

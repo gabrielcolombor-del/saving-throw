@@ -1,6 +1,5 @@
 'use client';
 
-import { useState } from 'react';
 import { classePorId } from '@/lib/wwe/classes';
 import {
   ANTECEDENTES,
@@ -15,19 +14,17 @@ import {
   maxVidaMontaria,
   movimentosDaFicha,
   semAcento,
-  type AlvoId,
   type Arma,
   type FichaCompleta,
   type Item,
-  type Modo,
   type PermissaoId,
 } from '@/lib/wwe/regras';
-import { Circulos, EscolhaModo, Passo, Quadro, Texto, TextoLivro, Titulo, cx, type Agir } from './ui';
+import { Circulos, Passo, Quadro, Texto, TextoLivro, Titulo, cx, type Agir } from './ui';
 import s from './wwe.module.css';
 
 /**
- * A ficha, igual para jogador e mestre. O jogador mexe no que o mestre liberou (`pode`);
- * o mestre também altera os números.
+ * A ficha, igual para jogador e mestre: acompanha o que acontece na mesa física.
+ * O jogador mexe no que o mestre liberou (`pode`); o mestre também altera os números.
  */
 export function Ficha({
   ficha: f,
@@ -40,23 +37,13 @@ export function Ficha({
   pode: (p: PermissaoId) => boolean;
   mestre?: boolean;
 }) {
-  const [modo, setModo] = useState<Modo>('normal');
-  const [ajuste, setAjuste] = useState(0);
-
   const agir: Agir = (tipo, dados) => agirMesa(tipo, { ...dados, fichaId: f.id });
   const editar = (campo: string, valor: unknown) => agir('editar', { campo, valor });
   const escrever = (campo: string) => (valor: string) => agir('escrever', { campo, valor });
   const marcar = (campo: string) =>
     pode('condicoes') ? (valor: number) => void agir('marcar', { campo, valor }) : undefined;
 
-  const podeRolar = pode('rolar') && (mestre || !f.criacao);
   const podeEscrever = pode('inventario');
-  const rolar = async (alvo: AlvoId) => {
-    if (await agir('rolar', { alvo, modo, ajuste })) {
-      setModo('normal');
-      setAjuste(0);
-    }
-  };
   const classe = classePorId(f.classe);
   const vidaCheia = f.vida >= maxVida(f);
 
@@ -90,32 +77,14 @@ export function Ficha({
         />
       </header>
 
-      {podeRolar && (
-        <Quadro titulo="Rolar dados" extra={<span className={s.apoio}>Toque num atributo ou antecedente</span>}>
-          <div className={cx(s.linha, s.entre)}>
-            <EscolhaModo modo={modo} mudar={setModo} />
-            <span className={s.linha}>
-              <span className={s.rotulo}>Ajuste</span>
-              <Passo rotulo="ajuste" valor={ajuste} mudar={setAjuste} min={-5} max={5} sinal />
-            </span>
-          </div>
-        </Quadro>
-      )}
-
       <div className={s.fichaMetade}>
         <Quadro cheio titulo="Atributos">
           <div className={s.pilha}>
             {ATRIBUTOS.map((a) => (
               <div key={a.id} className={s.atributo}>
-                <button
-                  type="button"
-                  className={s.atributoCaixa}
-                  disabled={!podeRolar}
-                  aria-label={`${a.nome} ${f.atributos[a.id]}${podeRolar ? ', rolar teste' : ''}`}
-                  onClick={() => rolar(a.id)}
-                >
+                <span className={s.atributoCaixa} aria-label={`${a.nome} ${f.atributos[a.id]}`}>
                   {f.atributos[a.id]}
-                </button>
+                </span>
                 <div>
                   <Titulo nivel="h3" className={s.atributoNome}>
                     {a.nome}
@@ -142,17 +111,10 @@ export function Ficha({
           <div className={s.antecedentes}>
             {ANTECEDENTES.map((a) => (
               <div key={a.id} className={s.antecedente}>
-                <button
-                  type="button"
-                  className={s.antecedenteNome}
-                  title={a.dica}
-                  disabled={!podeRolar}
-                  aria-label={`${a.nome} ${f.antecedentes[a.id]}${podeRolar ? ', rolar teste' : ''}`}
-                  onClick={() => rolar(a.id)}
-                >
+                <span className={s.antecedenteNome} title={a.dica} aria-label={`${a.nome} ${f.antecedentes[a.id]}`}>
                   <i className={`fa-solid ${a.icone}`} aria-hidden />
                   {semAcento(a.nome)}
-                </button>
+                </span>
                 <div className={s.bolinhas}>
                   {Array.from({ length: MAX_ANTECEDENTE }, (_, i) => {
                     const cheia = i < f.antecedentes[a.id];
@@ -180,48 +142,19 @@ export function Ficha({
       </div>
 
       <div className={s.fichaMetade}>
-        <Quadro
-          titulo="Combate"
-          extra={
-            pode('condicoes') && (
-              <button type="button" className={s.ligacao} onClick={() => void agir('novoTurno')}>
-                Novo turno
-              </button>
-            )
-          }
-        >
+        <Quadro titulo="Combate">
           <div className={s.numeros}>
             <div className={s.numero}>
               <Titulo nivel="h3" className={s.numeroNome}>
                 Movimentos
               </Titulo>
-              <Circulos
-                rotulo="Movimentos usados"
-                icone="fa-person-running"
-                marcados={f.movimentosUsados}
-                max={maxMovimentos(f)}
-                mudar={marcar('movimentosUsados')}
-              />
+              <span className={s.numeroValor}>{maxMovimentos(f)}</span>
             </div>
             <div className={s.numero}>
               <Titulo nivel="h3" className={s.numeroNome}>
                 Ações de combate
               </Titulo>
-              <Circulos
-                rotulo="Ações usadas"
-                icone="fa-gun"
-                marcados={f.acoesUsadas}
-                max={maxAcoes(f)}
-                mudar={marcar('acoesUsadas')}
-              />
-            </div>
-            <div className={s.numero}>
-              <Titulo nivel="h3" className={s.numeroNome}>
-                Iniciativa
-              </Titulo>
-              <span className={cx(s.numeroValor, /[♥♦]/.test(f.iniciativa) && s.naipeVermelho)}>
-                {f.iniciativa || '-'}
-              </span>
+              <span className={s.numeroValor}>{maxAcoes(f)}</span>
             </div>
             <div className={s.numero}>
               <Titulo nivel="h3" className={s.numeroNome}>
