@@ -13,8 +13,8 @@ export async function POST(request: Request) {
     await prepararMesa();
     const sessao = await lerSessao(token);
     if (!sessao) return NextResponse.json({ error: 'Entre na mesa de novo.' }, { status: 401 });
-    const { rolagem, senha } = await executarAcao(sessao, corpo);
-    return NextResponse.json({ estado: await carregarEstado(sessao), rolagem, senha });
+    const { senha } = await executarAcao(sessao, corpo);
+    return NextResponse.json({ estado: await carregarEstado(sessao), senha });
   } catch (e) {
     if (e instanceof ErroMesa) return NextResponse.json({ error: e.message }, { status: e.status });
     console.error('Mesa WWE, ação:', (e as Error).message);

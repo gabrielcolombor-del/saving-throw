@@ -10,39 +10,30 @@ import {
   MAX_ANTECEDENTE,
   MAX_ANTECEDENTE_INICIAL,
   MAX_DOR,
-  MODOS,
   PERMISSOES,
   custoNivel,
   ehAntecedente,
   ehAtributo,
   fichaNova,
-  maxAcoes,
-  maxMovimentos,
   maxVida,
   maxVidaMontaria,
   movimentosDisponiveis,
-  nomeAlvo,
   pontosRestantes,
-  resolverTeste,
   sincronizarRecursos,
-  valorAlvo,
-  type AlvoId,
   type Arma,
   type Distribuicao,
   type Estado,
   type Ficha,
   type FichaCompleta,
   type Item,
-  type Modo,
-  type Pedido,
   type PermissaoId,
   type Permissoes,
-  type Rolagem,
 } from './regras';
 import type { Sessao } from './sessao';
 
 /*
  * Mesa WWE no Postgres: tabelas, leitura do estado e todas as ações de mestre e jogadores.
+ * A mesa é física (dados, testes, iniciativa e Medo ficam nela); aqui só se acompanham as fichas.
  * Cada ação roda numa transação com a ficha travada (FOR UPDATE), então o mestre e o jogador
  * podem mexer na mesma ficha ao mesmo tempo sem um apagar o que o outro fez.
  */
@@ -58,11 +49,10 @@ export class ErroMesa extends Error {
 }
 
 type Corpo = Record<string, unknown>;
-type DadosMesa = { medo: number; permissoes: Permissoes };
+type DadosMesa = { permissoes: Permissoes };
 
 const MESA_INICIAL: DadosMesa = {
-  medo: 0,
-  permissoes: { rolar: true, condicoes: true, pontos: true, inventario: true, evoluir: true },
+  permissoes: { condicoes: true, pontos: true, inventario: true, evoluir: true },
 };
 
 async function transacao<T>(fn: (c: PoolClient) => Promise<T>): Promise<T> {
@@ -119,6 +109,9 @@ export async function prepararMesa() {
       ALTER TABLE wwe_mesa ENABLE ROW LEVEL SECURITY;
       ALTER TABLE wwe_registros ENABLE ROW LEVEL SECURITY;
     `);
+    // Registros da primeira versão, quando dados, testes e iniciativa também rodavam aqui.
+    await c.query(`DELETE FROM wwe_registros WHERE rolagem IS NOT NULL OR texto LIKE 'O mestre pediu um teste%'
+      OR texto IN ('Cartas na mesa: o combate começou.', 'O combate acabou.')`);
     await c.query('INSERT INTO wwe_mesa (id, dados) VALUES (1, $1) ON CONFLICT DO NOTHING', [
       JSON.stringify(MESA_INICIAL),
     ]);
@@ -138,7 +131,12 @@ export async function prepararMesa() {
 type LinhaFicha = { id: string; tipo: 'pj' | 'npc'; dados: Ficha; segredo: string };
 
 /** Fichas gravadas antes de um campo novo existir ganham o valor padrão dele. */
-const atualizada = (d: Ficha): Ficha => ({ ...fichaNova(d.nome, d.classe, d.criacao), ...d });
+const atualizada = (d: Ficha): Ficha => {
+  const f = { ...fichaNova(d.nome, d.classe, d.criacao), ...d };
+  // Campos da primeira versão, de quando a mesa também era jogada aqui.
+  for (const velho of ['movimentosUsados', 'acoesUsadas', 'iniciativa', 'emCena', 'pedido']) delete (f as Record<string, unknown>)[velho];
+  return f;
+};
 
 const completa = (l: LinhaFicha, comSegredo: boolean): FichaCompleta => ({
   ...atualizada(l.dados),
@@ -149,7 +147,11 @@ const completa = (l: LinhaFicha, comSegredo: boolean): FichaCompleta => ({
 
 async function lerMesa(c: Pick<PoolClient, 'query'>, travar = false): Promise<DadosMesa> {
   const { rows } = await c.query(`SELECT dados FROM wwe_mesa WHERE id = 1${travar ? ' FOR UPDATE' : ''}`);
-  return rows[0].dados;
+  // Permissão nova nasce ligada; as que saíram (como "rolar") somem daqui.
+  const salvas: Partial<Permissoes> = rows[0].dados.permissoes ?? {};
+  const permissoes = { ...MESA_INICIAL.permissoes };
+  for (const p of PERMISSOES) if (typeof salvas[p.id] === 'boolean') permissoes[p.id] = salvas[p.id]!;
+  return { permissoes };
 }
 
 const gravarMesa = (c: PoolClient, m: DadosMesa) =>
@@ -161,7 +163,7 @@ export async function carregarEstado(sessao: Sessao): Promise<Estado> {
   const mesa = await lerMesa(pool);
   const registros = (
     await pool.query(
-      `SELECT id, secreto, texto, rolagem, created_at FROM wwe_registros
+      `SELECT id, secreto, texto, created_at FROM wwe_registros
         ${mestre ? '' : 'WHERE NOT secreto'} ORDER BY id DESC LIMIT 40`,
     )
   ).rows.map((r) => ({
@@ -169,7 +171,6 @@ export async function carregarEstado(sessao: Sessao): Promise<Estado> {
     quando: new Date(r.created_at).toISOString(),
     secreto: r.secreto,
     texto: r.texto,
-    rolagem: r.rolagem,
   }));
 
   if (sessao.papel === 'jogador') {
@@ -184,7 +185,6 @@ export async function carregarEstado(sessao: Sessao): Promise<Estado> {
     fichas: fichas
       .map((f) => completa(f, true))
       .sort((a, b) => (a.tipo === 'pj' && b.tipo === 'pj' ? ordem.indexOf(a.id) - ordem.indexOf(b.id) : 0)),
-    medo: mesa.medo,
     permissoes: mesa.permissoes,
     registros,
     contas: contas
@@ -212,22 +212,11 @@ const lista = (v: unknown, max: number): Corpo[] => {
   if (!Array.isArray(v)) throw new ErroMesa('Lista inválida.');
   return v.slice(0, max).map(objeto);
 };
-const alvoValido = (v: unknown): AlvoId => {
-  if (ehAtributo(v) || ehAntecedente(v)) return v;
-  throw new ErroMesa('Teste inválido.');
-};
-const modoValido = (v: unknown): Modo => MODOS.find((m) => m.id === v)?.id ?? 'normal';
 
 /* ---------- Ações ---------- */
 
-const d6 = () => randomInt(1, 7);
-
-const registrar = (c: PoolClient, textoReg: string, secreto: boolean, rolagem: Rolagem | null = null) =>
-  c.query('INSERT INTO wwe_registros (texto, secreto, rolagem) VALUES ($1, $2, $3)', [
-    textoReg,
-    secreto,
-    rolagem ? JSON.stringify(rolagem) : null,
-  ]);
+const registrar = (c: PoolClient, textoReg: string, secreto: boolean) =>
+  c.query('INSERT INTO wwe_registros (texto, secreto) VALUES ($1, $2)', [textoReg, secreto]);
 
 /** Ações sobre uma ficha. Jogador só alcança a própria; o mestre, qualquer uma. */
 async function acaoNaFicha(c: PoolClient, sessao: Sessao, tipo: string, corpo: Corpo) {
@@ -235,8 +224,7 @@ async function acaoNaFicha(c: PoolClient, sessao: Sessao, tipo: string, corpo: C
   // O ID vindo do navegador só vale para o mestre.
   const id = sessao.papel === 'jogador' ? sessao.fichaId : String(corpo.fichaId ?? '');
 
-  // Ordem fixa das travas (mesa, depois ficha) para duas ações nunca se esperarem mutuamente.
-  const mesa = await lerMesa(c, tipo === 'rolar');
+  const mesa = await lerMesa(c);
   const { rows } = await c.query<LinhaFicha>('SELECT * FROM wwe_fichas WHERE id = $1 FOR UPDATE', [id]);
   if (!rows[0]) throw new ErroMesa('Ficha não encontrada.', 404);
   const f = atualizada(rows[0].dados);
@@ -245,41 +233,8 @@ async function acaoNaFicha(c: PoolClient, sessao: Sessao, tipo: string, corpo: C
   const exigir = (p: PermissaoId) => {
     if (!mestre && !mesa.permissoes[p]) throw new ErroMesa('O mestre não liberou essa ação agora.', 403);
   };
-  let rolagem: Rolagem | null = null;
 
   switch (tipo) {
-    case 'rolar': {
-      // Teste pedido pelo mestre vale mesmo com a rolagem livre desligada, nos termos do pedido.
-      const pedido = corpo.pedido === true ? f.pedido : null;
-      if (corpo.pedido === true && !pedido) throw new ErroMesa('Esse pedido de teste já foi respondido.', 409);
-      if (!pedido) exigir('rolar');
-      if (!mestre && f.criacao) throw new ErroMesa('Distribua os pontos da ficha antes de rolar.');
-      const alvo = pedido?.alvo ?? alvoValido(corpo.alvo);
-      const modo = pedido?.modo ?? modoValido(corpo.modo);
-      const ajuste = pedido?.ajuste ?? inteiro(corpo.ajuste ?? 0, -5, 5);
-      const valor = valorAlvo(f, alvo);
-      const r = resolverTeste(d6, modo, valor, ajuste);
-      const ganhos: string[] = [];
-      if (pj) {
-        if (r.esperanca > r.medo) {
-          f.esperanca += 1;
-          ganhos.push('+1 Esperança');
-        } else {
-          mesa.medo += 1;
-          ganhos.push('+1 Medo para o Mestre');
-        }
-        if (r.resultado === 'falha' || r.resultado === 'desastre') {
-          f.xp += 1;
-          ganhos.push('+1 XP');
-        }
-        await gravarMesa(c, mesa);
-      }
-      rolagem = { quem: f.nome, alvo, modo, valor, ajuste, ganhos, motivo: pedido?.motivo ?? '', ...r };
-      if (pedido) f.pedido = null;
-      await registrar(c, '', !pj, rolagem);
-      break;
-    }
-
     case 'marcar': {
       exigir('condicoes');
       switch (corpo.campo) {
@@ -288,12 +243,6 @@ async function acaoNaFicha(c: PoolClient, sessao: Sessao, tipo: string, corpo: C
           break;
         case 'vida':
           f.vida = inteiro(corpo.valor, 0, maxVida(f));
-          break;
-        case 'movimentosUsados':
-          f.movimentosUsados = inteiro(corpo.valor, 0, maxMovimentos(f));
-          break;
-        case 'acoesUsadas':
-          f.acoesUsadas = inteiro(corpo.valor, 0, maxAcoes(f));
           break;
         case 'montariaDor':
           f.montaria.dor = inteiro(corpo.valor, 0, MAX_DOR);
@@ -307,12 +256,6 @@ async function acaoNaFicha(c: PoolClient, sessao: Sessao, tipo: string, corpo: C
       break;
     }
 
-    case 'novoTurno':
-      exigir('condicoes');
-      f.movimentosUsados = 0;
-      f.acoesUsadas = 0;
-      break;
-
     case 'recurso': {
       exigir('condicoes');
       const r = f.recursos.find((x) => x.id === corpo.id);
@@ -321,12 +264,11 @@ async function acaoNaFicha(c: PoolClient, sessao: Sessao, tipo: string, corpo: C
       break;
     }
 
-    case 'gastar': {
+    case 'pontos': {
       exigir('pontos');
-      const campo = corpo.campo === 'sina' ? 'sina' : 'esperanca';
-      if (f[campo] < 1) throw new ErroMesa(campo === 'sina' ? 'Sem Cartas de Sina.' : 'Sem pontos de Esperança.');
-      f[campo] -= 1;
-      await registrar(c, `${f.nome} gastou 1 ${campo === 'sina' ? 'Carta de Sina' : 'ponto de Esperança'}.`, !pj);
+      const campo = corpo.campo;
+      if (campo !== 'esperanca' && campo !== 'sina' && campo !== 'xp') throw new ErroMesa('Campo inválido.');
+      f[campo] = inteiro(corpo.valor, 0, 99);
       break;
     }
 
@@ -431,7 +373,6 @@ async function acaoNaFicha(c: PoolClient, sessao: Sessao, tipo: string, corpo: C
       else if (campo === 'defesa') f.defesa = inteiro(v, 0, 20);
       else if (campo === 'potencia' || campo === 'resistencia') f.montaria[campo] = inteiro(v, 0, 9);
       else if (campo === 'fidelidade') f.montaria.fidelidade = inteiro(v, 0, FIDELIDADE.length - 1);
-      else if (campo === 'emCena') f.emCena = v === true;
       else if (campo === 'criacao') f.criacao = v === true;
       else if (campo === 'segredo')
         await c.query('UPDATE wwe_fichas SET segredo = $1 WHERE id = $2', [texto(v, 8000), id]);
@@ -449,8 +390,6 @@ async function acaoNaFicha(c: PoolClient, sessao: Sessao, tipo: string, corpo: C
       // Baixar um atributo encolhe os círculos: o que estava riscado não pode passar do novo máximo.
       f.vida = Math.min(f.vida, maxVida(f));
       f.montaria.vida = Math.min(f.montaria.vida, maxVidaMontaria(f));
-      f.movimentosUsados = Math.min(f.movimentosUsados, maxMovimentos(f));
-      f.acoesUsadas = Math.min(f.acoesUsadas, maxAcoes(f));
       break;
     }
 
@@ -459,63 +398,17 @@ async function acaoNaFicha(c: PoolClient, sessao: Sessao, tipo: string, corpo: C
   }
 
   await c.query('UPDATE wwe_fichas SET dados = $1 WHERE id = $2', [JSON.stringify(f), id]);
-  return rolagem;
 }
-
-const NAIPES = ['♠', '♥', '♦', '♣'];
-const CARTAS = ['2', '3', '4', '5', '6', '7', '8', '9', '10', 'J', 'Q', 'K', 'A'];
 
 /** Ações da mesa inteira, exclusivas do mestre. Devolve a senha nova quando gera uma. */
 async function acaoDaMesa(c: PoolClient, tipo: string, corpo: Corpo): Promise<string | null> {
   switch (tipo) {
-    case 'medo': {
-      const mesa = await lerMesa(c, true);
-      mesa.medo = inteiro(corpo.valor, 0, 99);
-      await gravarMesa(c, mesa);
-      return null;
-    }
     case 'permissao': {
       const p = PERMISSOES.find((x) => x.id === corpo.id);
       if (!p) throw new ErroMesa('Permissão inválida.');
       const mesa = await lerMesa(c, true);
       mesa.permissoes[p.id] = corpo.valor === true;
       await gravarMesa(c, mesa);
-      return null;
-    }
-    case 'pedirTeste': {
-      const pedido: Pedido = {
-        alvo: alvoValido(corpo.alvo),
-        modo: modoValido(corpo.modo),
-        ajuste: inteiro(corpo.ajuste ?? 0, -5, 5),
-        motivo: texto(corpo.motivo ?? '', 200).trim(),
-      };
-      const todos = corpo.para === 'todos';
-      const { rows } = await c.query<LinhaFicha>(
-        `UPDATE wwe_fichas SET dados = jsonb_set(dados, '{pedido}', $1::jsonb)
-          WHERE tipo = 'pj' AND ($2::boolean OR id = $3) RETURNING *`,
-        [JSON.stringify(pedido), todos, String(corpo.para ?? '')],
-      );
-      if (rows.length === 0) throw new ErroMesa('Escolha para quem é o teste.');
-      const quem = todos ? 'todos' : rows[0].dados.nome;
-      await registrar(c, `O mestre pediu um teste de ${nomeAlvo(pedido.alvo)} para ${quem}.`, false);
-      return null;
-    }
-    case 'cancelarPedido':
-      await c.query(`UPDATE wwe_fichas SET dados = jsonb_set(dados, '{pedido}', 'null') WHERE id = $1`, [
-        String(corpo.fichaId ?? ''),
-      ]);
-      return null;
-    case 'iniciativa': {
-      const { rows } = await c.query<LinhaFicha>('SELECT * FROM wwe_fichas ORDER BY id FOR UPDATE');
-      const baralho = CARTAS.flatMap((v) => NAIPES.map((n) => v + n));
-      for (const l of rows) {
-        const age = corpo.limpar !== true && (l.tipo === 'pj' ? !l.dados.criacao : l.dados.emCena);
-        l.dados.iniciativa = age && baralho.length ? baralho.splice(randomInt(baralho.length), 1)[0] : '';
-        l.dados.movimentosUsados = 0;
-        l.dados.acoesUsadas = 0;
-        await c.query('UPDATE wwe_fichas SET dados = $1 WHERE id = $2', [JSON.stringify(l.dados), l.id]);
-      }
-      await registrar(c, corpo.limpar === true ? 'O combate acabou.' : 'Cartas na mesa: o combate começou.', false);
       return null;
     }
     case 'criarNpc': {
@@ -546,24 +439,16 @@ async function acaoDaMesa(c: PoolClient, tipo: string, corpo: Corpo): Promise<st
   throw new ErroMesa('Ação desconhecida.');
 }
 
-const ACOES_DA_MESA = new Set([
-  'medo',
-  'permissao',
-  'pedirTeste',
-  'cancelarPedido',
-  'iniciativa',
-  'criarNpc',
-  'excluirNpc',
-  'gerarSenha',
-]);
+const ACOES_DA_MESA = new Set(['permissao', 'criarNpc', 'excluirNpc', 'gerarSenha']);
 
 export async function executarAcao(sessao: Sessao, corpo: Corpo) {
   const tipo = String(corpo.tipo ?? '');
   return transacao(async (c) => {
     if (ACOES_DA_MESA.has(tipo)) {
       if (sessao.papel !== 'mestre') throw new ErroMesa('Só o mestre pode fazer isso.', 403);
-      return { rolagem: null, senha: await acaoDaMesa(c, tipo, corpo) };
+      return { senha: await acaoDaMesa(c, tipo, corpo) };
     }
-    return { rolagem: await acaoNaFicha(c, sessao, tipo, corpo), senha: null };
+    await acaoNaFicha(c, sessao, tipo, corpo);
+    return { senha: null };
   });
 }

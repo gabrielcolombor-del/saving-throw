@@ -1,7 +1,7 @@
 'use client';
 
 import { useState, type ReactNode } from 'react';
-import { MODOS, RESULTADOS, nomeAlvo, semAcento, type Modo, type Registro, type Rolagem } from '@/lib/wwe/regras';
+import { semAcento, type Registro } from '@/lib/wwe/regras';
 import s from './wwe.module.css';
 
 export const cx = (...c: (string | false | null | undefined)[]) => c.filter(Boolean).join(' ');
@@ -190,96 +190,19 @@ export function Circulos({
   );
 }
 
-export function EscolhaModo({ modo, mudar }: { modo: Modo; mudar: (m: Modo) => void }) {
-  return (
-    <div className={s.segmentos} role="group" aria-label="Modo da rolagem">
-      {MODOS.map((m) => (
-        <button
-          key={m.id}
-          type="button"
-          className={s.segmento}
-          aria-pressed={modo === m.id}
-          onClick={() => mudar(m.id)}
-        >
-          {m.nome}
-        </button>
-      ))}
-    </div>
-  );
-}
-
 /** Texto do livro com **negrito**. */
 export function TextoLivro({ children }: { children: string }) {
   return <>{children.split('**').map((t, i) => (i % 2 ? <strong key={i}>{t}</strong> : t))}</>;
 }
 
-const comSinal = (n: number) => (n < 0 ? `- ${-n}` : `+ ${n}`);
-
-export function Resultado({ r, fechar }: { r: Rolagem; fechar: () => void }) {
-  const info = RESULTADOS[r.resultado];
-  return (
-    <div className={s.resultado} role="status">
-      <Quadro cheio>
-        <div className={cx(s.linha, s.entre)}>
-          <Titulo className={s.quadroTitulo}>{info.nome}</Titulo>
-          <button type="button" className={s.botaoMini} aria-label="Fechar resultado" onClick={fechar}>
-            <i className="fa-solid fa-xmark" aria-hidden />
-          </button>
-        </div>
-        <p>
-          {r.quem}, teste de {nomeAlvo(r.alvo)}
-          {r.motivo && `: ${r.motivo}`}
-        </p>
-        <div className={s.dados}>
-          <span className={s.dadoBloco}>
-            <span className={cx(s.dado, s.dadoEsperanca)}>{r.esperanca}</span>
-            Esperança
-          </span>
-          <span className={s.dadoBloco}>
-            <span className={cx(s.dado, s.dadoMedo)}>{r.medo}</span>
-            Medo
-          </span>
-          {r.descartado !== null && (
-            <span className={s.dadoBloco}>
-              <span className={cx(s.dado, s.dadoFora)}>{r.descartado}</span>
-              Fora
-            </span>
-          )}
-          <span>
-            {comSinal(r.valor)}
-            {r.ajuste !== 0 && ` ${comSinal(r.ajuste)}`}
-          </span>
-          <span className={s.total} aria-label={`Total ${r.total}`}>
-            {r.total}
-          </span>
-        </div>
-        <p>{info.texto}</p>
-        {r.ganhos.length > 0 && <p className={s.apoio}>{r.ganhos.join(', ')}</p>}
-      </Quadro>
-    </div>
-  );
-}
-
 export function Registros({ registros }: { registros: Registro[] }) {
   return (
     <Quadro titulo="Diário da mesa">
-      {registros.length === 0 && <p className={s.apoio}>Os testes e acontecimentos da sessão aparecem aqui.</p>}
+      {registros.length === 0 && <p className={s.apoio}>Fichas concluídas, níveis e outros marcos aparecem aqui.</p>}
       <ol className={s.registros}>
-        {registros.map(({ id, texto, secreto, rolagem: r }) => (
+        {registros.map(({ id, texto, secreto }) => (
           <li key={id} className={s.registro}>
-            {r ? (
-              <>
-                <strong>{r.quem}</strong> rolou {nomeAlvo(r.alvo)}: {r.total}{' '}
-                <span className={s.registroResultado}>{RESULTADOS[r.resultado].nome}</span>
-                <br />
-                <span className={s.apoio}>
-                  Esperança {r.esperanca}, Medo {r.medo} {comSinal(r.valor + r.ajuste)}
-                  {r.motivo && `. ${r.motivo}`}
-                </span>
-              </>
-            ) : (
-              texto
-            )}
+            {texto}
             {secreto && <span className={s.apoio}> (só você vê)</span>}
           </li>
         ))}

@@ -1,10 +1,10 @@
 'use client';
 
 import { useCallback, useEffect, useRef, useState, type FormEvent } from 'react';
-import type { Estado, Rolagem } from '@/lib/wwe/regras';
+import type { Estado } from '@/lib/wwe/regras';
 import { TelaJogador } from './TelaJogador';
 import { TelaMestre } from './TelaMestre';
-import { Quadro, Resultado, Titulo, cx, type Agir } from './ui';
+import { Quadro, Titulo, cx, type Agir } from './ui';
 import s from './wwe.module.css';
 
 /** De quanto em quanto tempo a tela busca o que os outros fizeram. */
@@ -12,7 +12,6 @@ const INTERVALO_MS = 4000;
 
 export function Mesa({ inicial }: { inicial: Estado | null }) {
   const [estado, setEstado] = useState(inicial);
-  const [rolagem, setRolagem] = useState<Rolagem | null>(null);
   const [senhas, setSenhas] = useState<Record<string, string>>({});
   const [erro, setErro] = useState('');
   const versao = useRef(0); // muda a cada ação: descarta atualização que saiu antes dela
@@ -20,7 +19,6 @@ export function Mesa({ inicial }: { inicial: Estado | null }) {
 
   const sairDaTela = useCallback(() => {
     setEstado(null);
-    setRolagem(null);
     setSenhas({});
   }, []);
 
@@ -74,7 +72,6 @@ export function Mesa({ inicial }: { inicial: Estado | null }) {
           return false;
         }
         if (v === versao.current) setEstado(corpo.estado);
-        if (corpo.rolagem) setRolagem(corpo.rolagem);
         if (corpo.senha) setSenhas((a) => ({ ...a, [String(dados.usuario)]: corpo.senha }));
         return true;
       } catch {
@@ -99,7 +96,6 @@ export function Mesa({ inicial }: { inicial: Estado | null }) {
       ) : (
         <TelaJogador estado={estado} agir={agir} sair={sair} />
       )}
-      {rolagem && <Resultado r={rolagem} fechar={() => setRolagem(null)} />}
       {erro && (
         <p className={s.faixaErro} role="alert">
           {erro}

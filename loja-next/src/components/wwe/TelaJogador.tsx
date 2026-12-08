@@ -6,10 +6,8 @@ import {
   ANTECEDENTES,
   ATRIBUTOS,
   MAX_ANTECEDENTE_INICIAL,
-  MODOS,
   custoNivel,
   movimentosDisponiveis,
-  nomeAlvo,
   pontosRestantes,
   type Distribuicao,
   type EstadoJogador,
@@ -20,7 +18,7 @@ import { Ficha } from './Ficha';
 import { Passo, Quadro, Registros, TextoLivro, Titulo, cx, type Agir } from './ui';
 import s from './wwe.module.css';
 
-export function TelaJogador({ estado, agir, sair }: { estado: EstadoJogador; agir: Agir; sair: () => void }) {
+export function TelaJogador({ estado, agir, sair }: { estado: EstadoJogador; agir: Agir; sair?: () => void }) {
   const { ficha, permissoes, registros } = estado;
   const pode = (p: PermissaoId) => permissoes[p];
 
@@ -31,45 +29,25 @@ export function TelaJogador({ estado, agir, sair }: { estado: EstadoJogador; agi
           WWE
         </Titulo>
         <div className={s.topoFim}>
-          <button type="button" className={cx(s.botao, s.botaoClaro)} onClick={sair}>
-            Sair
-          </button>
+          {sair && (
+            <button type="button" className={cx(s.botao, s.botaoClaro)} onClick={sair}>
+              Sair
+            </button>
+          )}
         </div>
       </div>
       <div className={s.corpo}>
         <div className={s.principal}>
-          {ficha.pedido && !ficha.criacao && <PedidoDeTeste ficha={ficha} agir={agir} />}
           {ficha.criacao && <Criacao ficha={ficha} agir={agir} />}
           <Ficha ficha={ficha} agir={agir} pode={pode} />
         </div>
         <aside className={s.lateral}>
           <Pontos ficha={ficha} agir={agir} pode={pode('pontos')} />
-          <Evolucao ficha={ficha} agir={agir} pode={pode('evoluir')} />
+          <Evolucao ficha={ficha} agir={agir} pode={pode('evoluir')} anotarXp={pode('pontos')} />
           <Registros registros={registros} />
         </aside>
       </div>
     </>
-  );
-}
-
-function PedidoDeTeste({ ficha, agir }: { ficha: FichaCompleta; agir: Agir }) {
-  const p = ficha.pedido!;
-  const modo = p.modo === 'normal' ? '' : ` com ${MODOS.find((m) => m.id === p.modo)!.nome}`;
-  const ajuste = p.ajuste === 0 ? '' : ` e ajuste de ${p.ajuste > 0 ? '+' : ''}${p.ajuste}`;
-  return (
-    <Quadro cheio titulo="O mestre pede um teste">
-      <div className={cx(s.linha, s.entre)}>
-        <p>
-          <strong>{nomeAlvo(p.alvo)}</strong>
-          {modo}
-          {ajuste}
-          {p.motivo && `: ${p.motivo}`}
-        </p>
-        <button type="button" className={cx(s.botao, s.botaoClaro)} onClick={() => void agir('rolar', { pedido: true })}>
-          Rolar {nomeAlvo(p.alvo)}
-        </button>
-      </div>
-    </Quadro>
   );
 }
 
@@ -181,27 +159,20 @@ function Pontos({ ficha, agir, pode }: { ficha: FichaCompleta; agir: Agir; pode:
       <div className={s.pilha}>
         {(
           [
-            ['esperanca', 'Esperança', 'Use nas habilidades da classe.'],
-            ['sina', 'Cartas de Sina', 'Refaça testes, reanime alguém ou troque cartas num duelo.'],
+            ['esperanca', 'Esperança', 'Anote quando o dado de Esperança vencer; gaste nas habilidades da classe.'],
+            ['sina', 'Cartas de Sina', 'Ganhas por ações espetaculares: refazem testes e reanimam aliados.'],
           ] as const
         ).map(([campo, nome, dica]) => (
           <div key={campo}>
             <div className={s.contador}>
               <Titulo className={s.quadroTitulo}>{nome}</Titulo>
-              <span className={s.contadorNumero}>{ficha[campo]}</span>
+              {pode ? (
+                <Passo rotulo={nome} valor={ficha[campo]} mudar={(valor) => void agir('pontos', { campo, valor })} />
+              ) : (
+                <span className={s.contadorNumero}>{ficha[campo]}</span>
+              )}
             </div>
             <p className={s.apoio}>{dica}</p>
-            {pode && (
-              <button
-                type="button"
-                className={cx(s.botao, s.botaoClaro, s.botaoLargo)}
-                style={{ marginTop: '0.5rem' }}
-                disabled={ficha[campo] < 1}
-                onClick={() => void agir('gastar', { campo })}
-              >
-                Gastar 1
-              </button>
-            )}
           </div>
         ))}
       </div>
@@ -209,7 +180,17 @@ function Pontos({ ficha, agir, pode }: { ficha: FichaCompleta; agir: Agir; pode:
   );
 }
 
-function Evolucao({ ficha, agir, pode }: { ficha: FichaCompleta; agir: Agir; pode: boolean }) {
+function Evolucao({
+  ficha,
+  agir,
+  pode,
+  anotarXp,
+}: {
+  ficha: FichaCompleta;
+  agir: Agir;
+  pode: boolean;
+  anotarXp: boolean;
+}) {
   const [escolha, setEscolha] = useState('');
   const custo = custoNivel(ficha.nivel);
   const liberado = pode && !ficha.criacao && ficha.xp >= custo;
@@ -218,11 +199,17 @@ function Evolucao({ ficha, agir, pode }: { ficha: FichaCompleta; agir: Agir; pod
   return (
     <Quadro titulo={`Nível ${ficha.nivel}`} extra={<span>{`${ficha.xp} de ${custo} XP`}</span>}>
       <div className={s.pilha}>
+        {anotarXp && (
+          <div className={cx(s.linha, s.entre)}>
+            <span className={s.rotulo}>XP</span>
+            <Passo rotulo="XP" valor={ficha.xp} mudar={(valor) => void agir('pontos', { campo: 'xp', valor })} />
+          </div>
+        )}
         {!liberado && (
           <p className={s.apoio}>
             {ficha.xp >= custo
               ? 'XP suficiente. O mestre libera a evolução quando for a hora.'
-              : 'Cada falha num teste rende 1 XP.'}
+              : 'Anote 1 XP a cada falha num teste.'}
           </p>
         )}
         {liberado && (

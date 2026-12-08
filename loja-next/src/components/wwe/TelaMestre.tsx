@@ -3,31 +3,25 @@
 import { useState, type FormEvent } from 'react';
 import { CLASSES, classePorId } from '@/lib/wwe/classes';
 import {
-  ANTECEDENTES,
-  ATRIBUTOS,
   MAX_DOR,
   PERMISSOES,
   custoNivel,
   maxVida,
-  nomeAlvo,
-  type AlvoId,
+  type EstadoJogador,
   type EstadoMestre,
   type FichaCompleta,
-  type Modo,
 } from '@/lib/wwe/regras';
 import { Ficha } from './Ficha';
-import { Circulos, EscolhaModo, Passo, Quadro, Registros, Texto, TextoLivro, Titulo, cx, type Agir } from './ui';
+import { TelaJogador } from './TelaJogador';
+import { Circulos, Passo, Quadro, Registros, Texto, TextoLivro, Titulo, cx, type Agir } from './ui';
 import s from './wwe.module.css';
-
-const VALOR_CARTA = '2345678910JQKA';
-/** Ordem de ação: maior carta primeiro; quem não tem carta vai para o fim. */
-const porIniciativa = (a: FichaCompleta, b: FichaCompleta) => {
-  const v = (f: FichaCompleta) => (f.iniciativa ? VALOR_CARTA.indexOf(f.iniciativa.slice(0, -1)) : -1);
-  return v(b) - v(a);
-};
 
 type Aba = 'mesa' | 'acessos';
 
+/*
+ * Tela do mestre: acompanha as fichas de jogadores e NPCs. Dados, testes, iniciativa e Medo
+ * ficam na mesa física, de propósito.
+ */
 export function TelaMestre({
   estado,
   agir,
@@ -41,7 +35,9 @@ export function TelaMestre({
 }) {
   const [aba, setAba] = useState<Aba>('mesa');
   const [abertaId, setAbertaId] = useState<string | null>(null);
+  const [vendoId, setVendoId] = useState<string | null>(null);
   const aberta = estado.fichas.find((f) => f.id === abertaId) ?? null;
+  const vendo = estado.fichas.find((f) => f.id === vendoId) ?? null;
   const pjs = estado.fichas.filter((f) => f.tipo === 'pj');
   const npcs = estado.fichas.filter((f) => f.tipo === 'npc');
 
@@ -49,6 +45,12 @@ export function TelaMestre({
     setAbertaId(id);
     window.scrollTo({ top: 0 });
   };
+  const ver = (id: string | null) => {
+    setVendoId(id);
+    window.scrollTo({ top: 0 });
+  };
+
+  if (vendo) return <VisaoDoJogador ficha={vendo} estado={estado} voltar={() => ver(null)} />;
 
   return (
     <>
@@ -59,7 +61,7 @@ export function TelaMestre({
         <nav className={s.topoAbas} aria-label="Telas do mestre">
           {(
             [
-              ['mesa', 'Mesa'],
+              ['mesa', 'Fichas'],
               ['acessos', 'Acessos'],
             ] as const
           ).map(([id, nome]) => (
@@ -86,7 +88,7 @@ export function TelaMestre({
 
       <div className={s.corpo}>
         <div className={s.principal}>
-          {aba === 'acessos' && <Acessos estado={estado} agir={agir} senhas={senhas} />}
+          {aba === 'acessos' && <Acessos estado={estado} agir={agir} senhas={senhas} ver={ver} />}
           {aba === 'mesa' && aberta && (
             <FichaDoMestre key={aberta.id} ficha={aberta} agir={agir} voltar={() => abrir(null)} />
           )}
@@ -96,52 +98,21 @@ export function TelaMestre({
                 Jogadores
               </Titulo>
               <div className={s.cartoes}>
-                {[...pjs].sort(porIniciativa).map((f) => (
+                {pjs.map((f) => (
                   <Cartao key={f.id} ficha={f} agir={agir} abrir={() => abrir(f.id)} />
                 ))}
               </div>
               <Titulo className={s.cartaoNome}>NPCs</Titulo>
               <div className={s.cartoes}>
-                {[...npcs]
-                  .sort((a, b) => Number(b.emCena) - Number(a.emCena) || porIniciativa(a, b))
-                  .map((f) => (
-                    <Cartao key={f.id} ficha={f} agir={agir} abrir={() => abrir(f.id)} />
-                  ))}
+                {npcs.map((f) => (
+                  <Cartao key={f.id} ficha={f} agir={agir} abrir={() => abrir(f.id)} />
+                ))}
                 <NovoNpc agir={agir} />
               </div>
             </>
           )}
         </div>
         <aside className={s.lateral}>
-          <Quadro cheio>
-            <div className={s.contador}>
-              <div>
-                <Titulo className={s.quadroTitulo}>Medo</Titulo>
-                <Passo rotulo="medo" valor={estado.medo} mudar={(valor) => void agir('medo', { valor })} />
-              </div>
-              <i className="fa-solid fa-skull" aria-hidden style={{ fontSize: '3.2rem' }} />
-            </div>
-          </Quadro>
-          <PedirTeste key={aberta?.id ?? 'todos'} pjs={pjs} agir={agir} inicial={aberta?.tipo === 'pj' ? aberta.id : 'todos'} />
-          <Quadro titulo="Iniciativa">
-            <div className={s.pilha}>
-              <p className={s.apoio}>
-                Dá uma carta para cada jogador e NPC em cena. Os cartões passam a seguir a ordem, da maior para a menor.
-              </p>
-              <button type="button" className={cx(s.botao, s.botaoLargo)} onClick={() => void agir('iniciativa')}>
-                Dar as cartas
-              </button>
-              {estado.fichas.some((f) => f.iniciativa) && (
-                <button
-                  type="button"
-                  className={cx(s.botao, s.botaoClaro, s.botaoLargo)}
-                  onClick={() => void agir('iniciativa', { limpar: true })}
-                >
-                  Encerrar combate
-                </button>
-              )}
-            </div>
-          </Quadro>
           <Registros registros={estado.registros} />
         </aside>
       </div>
@@ -149,25 +120,49 @@ export function TelaMestre({
   );
 }
 
-/** Resumo de uma ficha, com o que muda toda hora à mão. */
+/**
+ * A tela do jogador exatamente como ele a vê, com os dados e as permissões de agora.
+ * Fica inerte: o mestre olha, mas nada ali muda a ficha.
+ */
+function VisaoDoJogador({ ficha, estado, voltar }: { ficha: FichaCompleta; estado: EstadoMestre; voltar: () => void }) {
+  const { segredo: _segredo, ...daFicha } = ficha; // eslint-disable-line @typescript-eslint/no-unused-vars
+  const comoJogador: EstadoJogador = {
+    papel: 'jogador',
+    ficha: daFicha,
+    permissoes: estado.permissoes,
+    registros: estado.registros.filter((r) => !r.secreto),
+  };
+  return (
+    <>
+      <div className={s.faixaVisao}>
+        <span>
+          <strong>Visualizando a tela de {ficha.nome}</strong>. Só leitura: nada aqui altera a ficha.
+        </span>
+        <button type="button" className={cx(s.botao, s.botaoClaro)} onClick={voltar}>
+          <i className="fa-solid fa-arrow-left" aria-hidden /> Voltar aos acessos
+        </button>
+      </div>
+      <div inert>
+        <TelaJogador estado={comoJogador} agir={async () => false} />
+      </div>
+    </>
+  );
+}
+
+/** Resumo de uma ficha, com dor e vida à mão. */
 function Cartao({ ficha: f, agir, abrir }: { ficha: FichaCompleta; agir: Agir; abrir: () => void }) {
   const classe = classePorId(f.classe);
   const marcar = (campo: string) => (valor: number) => void agir('marcar', { fichaId: f.id, campo, valor });
   return (
     <Quadro>
       <div className={s.pilha}>
-        <div className={cx(s.linha, s.entre)} style={{ flexWrap: 'nowrap', alignItems: 'start' }}>
-          <div>
-            <Titulo nivel="h3" className={s.cartaoNome}>
-              {f.nome}
-            </Titulo>
-            <span className={s.apoio}>
-              {[classe && classe.nome !== f.nome ? classe.nome : null, `nível ${f.nivel}`].filter(Boolean).join(', ')}
-            </span>
-          </div>
-          {f.iniciativa && (
-            <span className={cx(s.numeroValor, /[♥♦]/.test(f.iniciativa) && s.naipeVermelho)}>{f.iniciativa}</span>
-          )}
+        <div>
+          <Titulo nivel="h3" className={s.cartaoNome}>
+            {f.nome}
+          </Titulo>
+          <span className={s.apoio}>
+            {[classe && classe.nome !== f.nome ? classe.nome : null, `nível ${f.nivel}`].filter(Boolean).join(', ')}
+          </span>
         </div>
         <Circulos
           rotulo={`Vida de ${f.nome}`}
@@ -201,28 +196,6 @@ function Cartao({ ficha: f, agir, abrir }: { ficha: FichaCompleta; agir: Agir; a
           <p>
             <span className={s.aviso}>Ainda não distribuiu os pontos</span>
           </p>
-        )}
-        {f.pedido && (
-          <p className={s.linha}>
-            <span className={s.aviso}>Aguardando teste de {nomeAlvo(f.pedido.alvo)}</span>
-            <button
-              type="button"
-              className={s.ligacao}
-              onClick={() => void agir('cancelarPedido', { fichaId: f.id })}
-            >
-              Cancelar
-            </button>
-          </p>
-        )}
-        {f.tipo === 'npc' && (
-          <label className={s.chave}>
-            <input
-              type="checkbox"
-              checked={f.emCena}
-              onChange={(e) => void agir('editar', { fichaId: f.id, campo: 'emCena', valor: e.target.checked })}
-            />
-            <span>Em cena</span>
-          </label>
         )}
         <button type="button" className={cx(s.botao, s.botaoClaro)} onClick={abrir}>
           Abrir ficha
@@ -263,76 +236,6 @@ function NovoNpc({ agir }: { agir: Agir }) {
   );
 }
 
-function PedirTeste({ pjs, agir, inicial }: { pjs: FichaCompleta[]; agir: Agir; inicial: string }) {
-  const [para, setPara] = useState(inicial);
-  const [alvo, setAlvo] = useState<AlvoId>('atencao');
-  const [modo, setModo] = useState<Modo>('normal');
-  const [ajuste, setAjuste] = useState(0);
-  const [motivo, setMotivo] = useState('');
-
-  const pedir = async (e: FormEvent) => {
-    e.preventDefault();
-    if (await agir('pedirTeste', { para, alvo, modo, ajuste, motivo })) {
-      setModo('normal');
-      setAjuste(0);
-      setMotivo('');
-    }
-  };
-
-  return (
-    <Quadro titulo="Pedir teste">
-      <form className={s.pilha} onSubmit={pedir}>
-        <label className={s.campo}>
-          <span className={s.rotulo}>Para</span>
-          <select className={s.entrada} value={para} onChange={(e) => setPara(e.target.value)}>
-            <option value="todos">Todos os jogadores</option>
-            {pjs.map((f) => (
-              <option key={f.id} value={f.id}>
-                {f.nome}
-              </option>
-            ))}
-          </select>
-        </label>
-        <label className={s.campo}>
-          <span className={s.rotulo}>Teste</span>
-          <select className={s.entrada} value={alvo} onChange={(e) => setAlvo(e.target.value as AlvoId)}>
-            <optgroup label="Antecedentes">
-              {ANTECEDENTES.map((a) => (
-                <option key={a.id} value={a.id}>
-                  {a.nome}
-                </option>
-              ))}
-            </optgroup>
-            <optgroup label="Resistência (atributos)">
-              {ATRIBUTOS.map((a) => (
-                <option key={a.id} value={a.id}>
-                  {a.nome}
-                </option>
-              ))}
-            </optgroup>
-          </select>
-        </label>
-        <EscolhaModo modo={modo} mudar={setModo} />
-        <div className={cx(s.linha, s.entre)}>
-          <span className={s.rotulo}>Ajuste</span>
-          <Passo rotulo="ajuste" valor={ajuste} mudar={setAjuste} min={-5} max={5} sinal />
-        </div>
-        <label className={s.campo}>
-          <span className={s.rotulo}>Motivo (opcional)</span>
-          <input
-            className={s.entrada}
-            value={motivo}
-            maxLength={200}
-            placeholder="Ouvir passos no telhado do saloon"
-            onChange={(e) => setMotivo(e.target.value)}
-          />
-        </label>
-        <button className={cx(s.botao, s.botaoLargo)}>Pedir teste</button>
-      </form>
-    </Quadro>
-  );
-}
-
 function FichaDoMestre({ ficha: f, agir, voltar }: { ficha: FichaCompleta; agir: Agir; voltar: () => void }) {
   const [confirmando, setConfirmando] = useState(false);
   const editar = (campo: string, valor: unknown) => agir('editar', { fichaId: f.id, campo, valor });
@@ -342,7 +245,7 @@ function FichaDoMestre({ ficha: f, agir, voltar }: { ficha: FichaCompleta; agir:
     <>
       <div className={cx(s.linha, s.entre)}>
         <button type="button" className={cx(s.botao, s.botaoClaro)} onClick={voltar}>
-          <i className="fa-solid fa-arrow-left" aria-hidden /> Voltar para a mesa
+          <i className="fa-solid fa-arrow-left" aria-hidden /> Voltar às fichas
         </button>
         {f.tipo === 'npc' &&
           (confirmando ? (
@@ -439,7 +342,17 @@ function FichaDoMestre({ ficha: f, agir, voltar }: { ficha: FichaCompleta; agir:
   );
 }
 
-function Acessos({ estado, agir, senhas }: { estado: EstadoMestre; agir: Agir; senhas: Record<string, string> }) {
+function Acessos({
+  estado,
+  agir,
+  senhas,
+  ver,
+}: {
+  estado: EstadoMestre;
+  agir: Agir;
+  senhas: Record<string, string>;
+  ver: (fichaId: string) => void;
+}) {
   return (
     <>
       <Quadro titulo="O que os jogadores podem fazer">
@@ -475,13 +388,18 @@ function Acessos({ estado, agir, senhas }: { estado: EstadoMestre; agir: Agir; s
                   Usuário: {c.usuario}. {c.temSenha ? 'Com senha.' : 'Sem senha, ainda não entra.'}
                 </span>
               </div>
-              <button
-                type="button"
-                className={cx(s.botao, c.temSenha && s.botaoClaro)}
-                onClick={() => void agir('gerarSenha', { usuario: c.usuario })}
-              >
-                {c.temSenha ? 'Trocar senha' : 'Gerar senha'}
-              </button>
+              <div className={s.contaBotoes}>
+                <button type="button" className={cx(s.botao, s.botaoClaro)} onClick={() => ver(c.fichaId)}>
+                  <i className="fa-solid fa-eye" aria-hidden /> Ver tela do jogador
+                </button>
+                <button
+                  type="button"
+                  className={cx(s.botao, c.temSenha && s.botaoClaro)}
+                  onClick={() => void agir('gerarSenha', { usuario: c.usuario })}
+                >
+                  {c.temSenha ? 'Trocar senha' : 'Gerar senha'}
+                </button>
+              </div>
               {senhas[c.usuario] && (
                 <p className={s.senha}>
                   Senha de {c.usuario}: <code>{senhas[c.usuario]}</code>
