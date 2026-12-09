@@ -29,8 +29,30 @@ async function mp<T>(path: string, init?: RequestInit & { idempotencyKey?: strin
     cache: 'no-store',
   });
   const text = await res.text();
-  if (!res.ok) throw new Error(`Mercado Pago ${res.status} em ${path}: ${text.slice(0, 500)}`);
+  if (!res.ok) throw new MercadoPagoError(res.status, `Mercado Pago ${res.status} em ${path}: ${text.slice(0, 500)}`);
   return JSON.parse(text) as T;
+}
+
+export class MercadoPagoError extends Error {
+  constructor(
+    readonly status: number,
+    message: string,
+  ) {
+    super(message);
+  }
+}
+
+/**
+ * URL das notificações. Nas prévias da Vercel (protegidas por login), leva a chave do
+ * "Protection Bypass for Automation" para o Mercado Pago conseguir chegar ao webhook.
+ * Em produção, o domínio próprio não tem essa proteção e a chave nunca é enviada.
+ */
+function notificationUrl(siteUrl: string): string {
+  const url = new URL(`${siteUrl}/api/pagamentos/mercadopago/webhook`);
+  url.searchParams.set('source_news', 'webhooks');
+  const bypass = process.env.VERCEL_AUTOMATION_BYPASS_SECRET;
+  if (process.env.VERCEL_ENV === 'preview' && bypass) url.searchParams.set('x-vercel-protection-bypass', bypass);
+  return url.toString();
 }
 
 export type PreferenceItem = { id: string; title: string; description?: string; picture_url?: string; quantity: number; unit_price: number };
@@ -56,7 +78,7 @@ export async function createPreference({ orderId, items, payer, siteUrl }: Prefe
     },
     external_reference: orderId,
     back_urls: { success: back, pending: back, failure: back },
-    ...(isPublic ? { auto_return: 'approved', notification_url: `${siteUrl}/api/pagamentos/mercadopago/webhook?source_news=webhooks` } : {}),
+    ...(isPublic ? { auto_return: 'approved', notification_url: notificationUrl(siteUrl) } : {}),
     statement_descriptor: 'SAVINGTHROW',
     payment_methods: { installments: 12 },
     metadata: { order_id: orderId },
