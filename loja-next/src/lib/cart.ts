@@ -7,8 +7,8 @@ import { FREE_SHIPPING_MIN, WHATSAPP_NUMBER } from '@/lib/site';
  * Carrinho da loja, guardado no navegador do cliente (localStorage).
  * Com login (Google, a mesma conta da mesa de Efeitos Sonoros), cada mudança também
  * é salva na conta: o carrinho acompanha o cliente em qualquer aparelho.
- * Por enquanto o fechamento manda a lista pelo WhatsApp; depois o mesmo
- * conteúdo vira o pedido do checkout com Stripe.
+ * O fechamento vai para /checkout (Mercado Pago, que recalcula os preços no servidor)
+ * ou manda a lista pelo WhatsApp.
  */
 
 export type CartItem = {

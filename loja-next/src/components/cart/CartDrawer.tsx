@@ -8,7 +8,7 @@ import { loadAccount, logout, useAccount } from '@/lib/account-client';
 import { GoogleSignInButton } from '@/components/account/GoogleSignInButton';
 import { OPEN_CART_EVENT } from './AddToCartButton';
 
-/* Ícone do carrinho (com contador) + gaveta lateral com os itens e o fechamento pelo WhatsApp. */
+/* Ícone do carrinho (com contador) + gaveta lateral com os itens; fecha pelo checkout (Mercado Pago) ou pelo WhatsApp. */
 
 export function CartDrawer({ onNavigate }: { onNavigate?: () => void }) {
   const items = useCart();
@@ -181,13 +181,22 @@ export function CartDrawer({ onNavigate }: { onNavigate?: () => void }) {
                     <span className="text-2xl font-black tabular-nums">R$ {brl(total)}</span>
                   </div>
 
+                  <Link
+                    href="/checkout"
+                    onClick={() => setOpen(false)}
+                    className="w-full bg-[#009ee3] hover:bg-[#0089c7] text-white font-bold uppercase tracking-wider py-4 rounded-xl flex items-center justify-center gap-3 transition-colors"
+                  >
+                    <i className="fa-solid fa-lock"></i>
+                    Pagar no Site
+                  </Link>
+                  <p className="-mt-1 text-[11px] text-zinc-500 text-center">Pix, cartão em até 12x ou boleto, pelo Mercado Pago</p>
                   <a
                     href={cartWhatsAppLink(items, { name: name || account.user?.name, notes })}
                     target="_blank"
                     rel="noreferrer"
-                    className="w-full bg-black hover:bg-zinc-800 text-[#EBE3CB] font-bold uppercase tracking-wider py-4 rounded-xl flex items-center justify-center gap-3 transition-colors"
+                    className="w-full bg-black hover:bg-zinc-800 text-[#EBE3CB] font-bold uppercase tracking-wider py-3 text-xs rounded-xl flex items-center justify-center gap-3 transition-colors"
                   >
-                    <i className="fa-brands fa-whatsapp text-xl text-green-500"></i>
+                    <i className="fa-brands fa-whatsapp text-lg text-green-500"></i>
                     Fechar Pedido no WhatsApp
                   </a>
                   <button

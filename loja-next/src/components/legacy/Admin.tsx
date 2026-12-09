@@ -67,7 +67,7 @@ export function Admin() {
         }
 
         function switchMainTab(tab) {
-            ['dash', 'prods', 'fin', 'cli', 'mkt'].forEach(t => {
+            ['dash', 'prods', 'fin', 'cli', 'ped', 'mkt'].forEach(t => {
                 var sec = document.getElementById(`sec-${t}`);
                 if (sec) sec.classList.add('hidden');
                 var btn = document.getElementById(`mtab-${t}`);
@@ -89,6 +89,7 @@ export function Admin() {
             if (tab === 'fin') loadFinance();
             if (tab === 'cli') loadCustomers();
             if (tab === 'mkt') loadMarketplaceData();
+            if (tab === 'ped') loadOrders();
         }
 
         async function loadMarketplaceData(page = 1) {
@@ -1072,6 +1073,71 @@ export function Admin() {
         }
 
         // CLIENTES
+        // Pedidos pagos pelo site (Mercado Pago). Os dados vêm de clientes: tudo passa por escapeHtml.
+        var ordersPage = 1;
+        function escapeHtml(v) {
+            return String(v == null ? '' : v).replace(/[&<>"']/g, function (c) {
+                return { '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c];
+            });
+        }
+        var ORDER_STATUS = {
+            pending: ['Aguardando pagamento', 'bg-zinc-100 text-zinc-700'],
+            in_process: ['Em análise', 'bg-amber-100 text-amber-800'],
+            authorized: ['Autorizado', 'bg-amber-100 text-amber-800'],
+            approved: ['Pago', 'bg-emerald-100 text-emerald-800'],
+            review: ['Pago — valor divergente', 'bg-red-100 text-red-800'],
+            rejected: ['Recusado', 'bg-red-50 text-red-700'],
+            cancelled: ['Cancelado', 'bg-zinc-100 text-zinc-500'],
+            refunded: ['Reembolsado', 'bg-zinc-100 text-zinc-500'],
+            charged_back: ['Chargeback', 'bg-red-100 text-red-800']
+        };
+        async function loadOrders(page) {
+            if (page) ordersPage = page;
+            var tbody = document.getElementById('tbody-orders');
+            var pager = document.getElementById('orders-pager');
+            tbody.innerHTML = '<tr><td colspan="5" class="p-8 text-center text-zinc-400"><i class="fa-solid fa-spinner fa-spin mr-2"></i>Carregando pedidos...</td></tr>';
+            try {
+                var res = await fetch('/api/admin/orders?page=' + ordersPage, { headers: { 'Authorization': 'Bearer ' + token } });
+                if (res.status === 401) { logout(); return; }
+                var data = await res.json();
+                if (!data.orders || data.orders.length === 0) {
+                    tbody.innerHTML = '<tr><td colspan="5" class="p-8 text-center text-zinc-400">Nenhum pedido pelo site ainda.</td></tr>';
+                    pager.innerHTML = '';
+                    return;
+                }
+                tbody.innerHTML = data.orders.map(function (o) {
+                    var c = o.customer || {};
+                    var st = ORDER_STATUS[o.status] || [o.status, 'bg-zinc-100 text-zinc-700'];
+                    var when = new Date(o.created_at).toLocaleString('pt-BR', { timeZone: 'America/Sao_Paulo', dateStyle: 'short', timeStyle: 'short' });
+                    var items = (o.items || []).map(function (i) {
+                        return '<div>' + escapeHtml(i.quantity) + 'x ' + escapeHtml(i.name) + (i.optionTitle ? ' <span class="text-zinc-400">(' + escapeHtml(i.optionTitle) + ')</span>' : '') + '</div>';
+                    }).join('');
+                    var addr = escapeHtml(c.street) + ', ' + escapeHtml(c.number) + (c.complement ? ' — ' + escapeHtml(c.complement) : '') +
+                        '<br>' + escapeHtml(c.district) + ', ' + escapeHtml(c.city) + '/' + escapeHtml(c.state) + ' — CEP ' + escapeHtml(c.cep);
+                    var phone = String(c.phone || '').replace(/\D/g, '');
+                    return '<tr class="hover:bg-amber-50/40 transition-colors align-top">' +
+                        '<td class="p-3.5"><div class="font-mono font-bold text-zinc-900">#' + escapeHtml(String(o.id).slice(0, 8).toUpperCase()) + '</div><div class="text-[11px] text-zinc-500">' + escapeHtml(when) + '</div>' +
+                            '<span class="inline-block mt-1 text-[10px] font-bold uppercase px-2 py-0.5 rounded ' + st[1] + '">' + escapeHtml(st[0]) + '</span>' +
+                            (o.mp_payment_id ? '<div class="text-[10px] text-zinc-400 mt-1">MP ' + escapeHtml(o.mp_payment_id) + (o.mp_payment_method ? ' · ' + escapeHtml(o.mp_payment_method) : '') + '</div>' : '') + '</td>' +
+                        '<td class="p-3.5"><div class="font-bold text-zinc-900">' + escapeHtml(c.name) + '</div><div class="text-[11px] text-zinc-500">' + escapeHtml(c.email) + '</div>' +
+                            (phone ? '<a class="text-[11px] text-emerald-700 hover:underline" target="_blank" rel="noreferrer" href="https://wa.me/55' + escapeHtml(phone.replace(/^55(?=\d{10,11}$)/, '')) + '"><i class="fa-brands fa-whatsapp"></i> ' + escapeHtml(c.phone) + '</a>' : '') + '</td>' +
+                        '<td class="p-3.5 text-xs text-zinc-700">' + items + (c.notes ? '<div class="mt-1 text-[11px] text-amber-800">Obs.: ' + escapeHtml(c.notes) + '</div>' : '') + '</td>' +
+                        '<td class="p-3.5 text-xs text-zinc-600">' + addr + '</td>' +
+                        '<td class="p-3.5 text-right whitespace-nowrap"><div class="font-black text-zinc-900">R$ ' + Number(o.total).toFixed(2).replace('.', ',') + '</div>' +
+                            '<div class="text-[11px] text-zinc-500">frete ' + (Number(o.shipping) === 0 ? 'grátis' : 'R$ ' + Number(o.shipping).toFixed(2).replace('.', ',')) + '</div></td>' +
+                    '</tr>';
+                }).join('');
+                var pages = Math.max(1, Math.ceil(data.total / data.limit));
+                pager.innerHTML = pages <= 1 ? '' :
+                    '<button ' + (ordersPage <= 1 ? 'disabled' : '') + ' onclick="loadOrders(' + (ordersPage - 1) + ')" class="px-3 py-1.5 border rounded-lg disabled:opacity-40 cursor-pointer">Anterior</button>' +
+                    '<span class="text-zinc-500">Página ' + ordersPage + ' de ' + pages + '</span>' +
+                    '<button ' + (ordersPage >= pages ? 'disabled' : '') + ' onclick="loadOrders(' + (ordersPage + 1) + ')" class="px-3 py-1.5 border rounded-lg disabled:opacity-40 cursor-pointer">Próxima</button>';
+            } catch (e) {
+                console.error(e);
+                tbody.innerHTML = '<tr><td colspan="5" class="p-8 text-center text-red-600">Erro ao carregar pedidos.</td></tr>';
+            }
+        }
+
         async function loadCustomers() {
             var tbody = document.getElementById('tbody-customers');
             tbody.innerHTML = '<tr><td colspan="4" class="p-8 text-center text-zinc-400">Carregando clientes...</td></tr>';
@@ -1208,6 +1274,7 @@ export function Admin() {
 (window as any).deleteFinance = deleteFinance;
 (window as any).loadCustomers = loadCustomers;
 (window as any).deleteCustomer = deleteCustomer;
+(window as any).loadOrders = loadOrders;
 
     } catch(e) {
       console.error("Error in legacy script for Admin:", e);
@@ -1270,6 +1337,10 @@ export function Admin() {
                     <button onclick="switchMainTab('cli')" id="mtab-cli" class="flex-1 md:flex-none px-5 py-2.5 text-xs font-bold uppercase tracking-wider rounded-lg transition-all flex items-center justify-center gap-2 text-zinc-700 hover:bg-white/60 cursor-pointer">
                         <div class="w-6 h-6 rounded-md bg-black/5 flex items-center justify-center"><i class="fa-solid fa-users text-zinc-600"></i></div>
                         Clientes (CRM)
+                    </button>
+                    <button onclick="switchMainTab('ped')" id="mtab-ped" class="flex-1 md:flex-none px-5 py-2.5 text-xs font-bold uppercase tracking-wider rounded-lg transition-all flex items-center justify-center gap-2 text-zinc-700 hover:bg-white/60 cursor-pointer">
+                        <div class="w-6 h-6 rounded-md bg-black/5 flex items-center justify-center"><i class="fa-solid fa-bag-shopping text-zinc-600"></i></div>
+                        Pedidos do Site
                     </button>
                     <button onclick="switchMainTab('mkt')" id="mtab-mkt" class="flex-1 md:flex-none px-5 py-2.5 text-xs font-bold uppercase tracking-wider rounded-lg transition-all flex items-center justify-center gap-2 text-zinc-700 hover:bg-white/60 cursor-pointer">
                         <div class="w-6 h-6 rounded-md bg-black/5 flex items-center justify-center"><i class="fa-solid fa-shop text-zinc-600"></i></div>
@@ -1667,6 +1738,25 @@ export function Admin() {
             </div>
 
             <!-- TAB 5: MARKETPLACES -->
+            <!-- PEDIDOS DO SITE (MERCADO PAGO) -->
+            <div id="sec-ped" class="hidden space-y-4">
+                <div class="bg-white/90 backdrop-blur-sm border border-black/10 rounded-2xl shadow-sm overflow-hidden">
+                    <div class="px-5 py-4 border-b border-zinc-200 flex items-center justify-between">
+                        <h3 class="font-bold uppercase tracking-wider text-sm"><i class="fa-solid fa-bag-shopping text-amber-600 mr-2"></i>Pedidos pagos pelo site</h3>
+                        <button onclick="loadOrders()" class="text-xs font-bold uppercase text-zinc-600 hover:text-black cursor-pointer"><i class="fa-solid fa-rotate mr-1"></i>Atualizar</button>
+                    </div>
+                    <div class="overflow-x-auto">
+                        <table class="w-full text-sm">
+                            <thead class="bg-zinc-50 text-[10px] uppercase tracking-wider text-zinc-500">
+                                <tr><th class="p-3.5 text-left">Pedido</th><th class="p-3.5 text-left">Cliente</th><th class="p-3.5 text-left">Itens</th><th class="p-3.5 text-left">Entrega</th><th class="p-3.5 text-right">Total</th></tr>
+                            </thead>
+                            <tbody id="tbody-orders" class="divide-y divide-zinc-100"></tbody>
+                        </table>
+                    </div>
+                    <div id="orders-pager" class="flex items-center justify-center gap-3 p-4 text-xs"></div>
+                </div>
+            </div>
+
             <div id="sec-mkt" class="hidden space-y-6">
                 <!-- CABEÇALHO MARKETPLACE -->
                 <div class="bg-white/90 backdrop-blur-sm p-6 rounded-2xl border border-black/10 shadow-sm flex flex-col md:flex-row justify-between items-start md:items-center gap-4">
