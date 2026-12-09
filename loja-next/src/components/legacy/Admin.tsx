@@ -271,7 +271,7 @@ export function Admin() {
         function checkSaleItemName(i) {
             var el = document.getElementById('sale-item-nome-' + i);
             if (!el) return;
-            var ok = !saleCatalog.length || !!findCatalogEntry(el.value);
+            var ok = saleItems[i]?.personalizado || !saleCatalog.length || !!findCatalogEntry(el.value);
             el.setCustomValidity(ok ? '' : 'Escolha uma peça da lista do site (nome exato).');
             el.classList.toggle('border-red-500', !ok && el.value.trim() !== '');
         }
@@ -285,7 +285,7 @@ export function Admin() {
 
         function newSaleItem(nome, preco, altura) {
             var h = Number(altura) || PORTES.medio.altura;
-            return { nome: nome || '', produtoNome: nome || '', porte: porteFromAltura(h), alturaMm: h, resinaG: estimateResinG(h), resinaManual: false, quantidade: 1, precoUnit: Number(preco) || 0, extra: 0 };
+            return { nome: nome || '', personalizado: false, produtoNome: nome || '', porte: porteFromAltura(h), alturaMm: h, resinaG: estimateResinG(h), resinaManual: false, quantidade: 1, precoUnit: Number(preco) || 0, extra: 0 };
         }
 
         function setSaleCost(k, v) { var el = document.getElementById('sale-cost-' + k); if (el) el.value = v; }
@@ -324,10 +324,18 @@ export function Admin() {
             var box = document.getElementById('sale-items');
             var lbl = 'block text-[10px] font-bold uppercase text-zinc-500 mb-0.5';
             var inp = 'w-full p-2 bg-white text-zinc-900 border border-zinc-300 rounded-md text-xs font-semibold focus:border-black focus:outline-none';
+            var tab = (on) => `px-2.5 py-1 rounded-md text-[10px] font-bold uppercase tracking-wider cursor-pointer border ${on ? 'bg-black text-[#EBE3CB] border-black' : 'bg-white text-zinc-500 border-zinc-300 hover:text-black'}`;
             box.innerHTML = saleItems.map((it, i) => `
                 <div class="grid grid-cols-12 gap-2 items-end bg-zinc-50 border border-zinc-200 rounded-lg p-2.5">
-                    <div class="col-span-12 sm:col-span-5"><label class="${lbl}">Peça do site</label>
-                        <input type="text" list="sale-catalog" id="sale-item-nome-${i}" value="${escAttr(it.nome)}" oninput="updateSaleItem(${i}, 'nome', this.value)" placeholder="Digite e escolha da lista" autocomplete="off" class="${inp}" required></div>
+                    <div class="col-span-12 flex gap-1" role="tablist" aria-label="Tipo do item">
+                        <button type="button" role="tab" aria-selected="${!it.personalizado}" onclick="setSaleItemTipo(${i}, false)" class="${tab(!it.personalizado)}"><i class="fa-solid fa-store"></i> Peça do site</button>
+                        <button type="button" role="tab" aria-selected="${!!it.personalizado}" onclick="setSaleItemTipo(${i}, true)" class="${tab(it.personalizado)}"><i class="fa-solid fa-wand-magic-sparkles"></i> Impressão personalizada</button>
+                    </div>
+                    <div class="col-span-12 sm:col-span-5">${it.personalizado
+                        ? `<label class="${lbl}">Descrição da impressão</label>
+                        <input type="text" id="sale-item-nome-${i}" value="${escAttr(it.nome)}" oninput="updateSaleItem(${i}, 'nome', this.value)" placeholder="Ex.: Kit Régua Magias 3x" maxlength="120" autocomplete="off" class="${inp}" required>`
+                        : `<label class="${lbl}">Peça do site</label>
+                        <input type="text" list="sale-catalog" id="sale-item-nome-${i}" value="${escAttr(it.nome)}" oninput="updateSaleItem(${i}, 'nome', this.value)" placeholder="Digite e escolha da lista" autocomplete="off" class="${inp}" required>`}</div>
                     <div class="col-span-7 sm:col-span-4"><label class="${lbl}">Porte</label>
                         <select id="sale-item-porte-${i}" onchange="updateSaleItem(${i}, 'porte', this.value)" class="${inp}">
                             ${Object.entries(PORTES).map(([k, p]) => `<option value="${k}" ${k === it.porte ? 'selected' : ''}>${p.label}</option>`).join('')}
@@ -359,7 +367,7 @@ export function Admin() {
             if (field === 'nome') {
                 checkSaleItemName(i);
                 // Peça escolhida da lista: preenche preço, altura, porte e resina estimada.
-                var entry = findCatalogEntry(value);
+                var entry = it.personalizado ? null : findCatalogEntry(value);
                 if (entry && entry.name !== it.produtoNome) {
                     it.produtoNome = entry.name;
                     var h = Number((String(entry.description).match(/Altura aproximada:\s*(\d+)/) || [])[1]) || it.alturaMm;
@@ -388,6 +396,17 @@ export function Admin() {
                 if (resEl) resEl.value = it.resinaG;
             }
             updateSaleSummary();
+        }
+
+        // Troca o item entre peça do site e impressão personalizada (nome livre, fora do catálogo).
+        function setSaleItemTipo(i, personalizado) {
+            var it = saleItems[i];
+            if (!it || it.personalizado === personalizado) return;
+            it.personalizado = personalizado;
+            it.nome = ''; it.produtoNome = '';
+            renderSaleItems();
+            updateSaleSummary();
+            document.getElementById('sale-item-nome-' + i)?.focus();
         }
 
         function onSalePecasInput() { salePecasEdited = true; updateSaleSummary(); }
@@ -423,9 +442,9 @@ export function Admin() {
             var cliente = document.getElementById('modal-sale-client').value.trim();
             var telefone = document.getElementById('modal-sale-phone').value.trim();
             var canal = document.getElementById('modal-sale-canal').value;
-            var invalid = saleItems.findIndex(it => saleCatalog.length && !findCatalogEntry(it.nome));
+            var invalid = saleItems.findIndex(it => !it.personalizado && saleCatalog.length && !findCatalogEntry(it.nome));
             if (invalid >= 0) {
-                alert('Escolha cada item da lista de peças do site (nome exato).');
+                alert('Escolha cada peça do site da lista (nome exato), ou mude o item para Impressão personalizada.');
                 document.getElementById('sale-item-nome-' + invalid)?.focus();
                 return;
             }
@@ -1192,6 +1211,7 @@ export function Admin() {
 (window as any).addSaleItem = addSaleItem;
 (window as any).removeSaleItem = removeSaleItem;
 (window as any).updateSaleItem = updateSaleItem;
+(window as any).setSaleItemTipo = setSaleItemTipo;
 (window as any).updateSaleSummary = updateSaleSummary;
 (window as any).onSalePecasInput = onSalePecasInput;
 (window as any).switchTab = switchTab;
@@ -1775,7 +1795,7 @@ export function Admin() {
                         <button type="button" onclick="addSaleItem()" class="text-[11px] font-bold uppercase text-amber-700 hover:text-amber-900 cursor-pointer"><i class="fa-solid fa-plus"></i> Adicionar item</button>
                     </div>
                     <div id="sale-items" class="space-y-2"></div>
-                    <p class="text-[10px] text-zinc-500 mt-1">Digite o peso da miniatura sem suportes (do fatiador); o cálculo conta 170% desse peso para incluir os suportes (10 g viram 17 g). Sem o peso, ele é estimado pela altura. O preço un. é o valor final, já com descontos.</p>
+                    <p class="text-[10px] text-zinc-500 mt-1">Itens fora do site? Use a aba Impressão personalizada no item. Digite o peso da miniatura sem suportes (do fatiador); o cálculo conta 170% desse peso para incluir os suportes (10 g viram 17 g). Sem o peso, ele é estimado pela altura. O preço un. é o valor final, já com descontos.</p>
                 </div>
 
                 <div class="grid grid-cols-1 md:grid-cols-2 gap-4">

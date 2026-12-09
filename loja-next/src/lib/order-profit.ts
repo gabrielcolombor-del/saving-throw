@@ -15,6 +15,8 @@ export const PORTES: Record<Porte, { label: string; altura: number; porMesa: num
 
 export type OrderItem = {
   nome: string;
+  /** Impressão personalizada: peça fora do catálogo do site, com nome livre. */
+  personalizado: boolean;
   porte: Porte;
   alturaMm: number;
   /** Peso da miniatura sem suportes (g). O custo usa esse peso x FATOR_SUPORTES. */
@@ -113,6 +115,7 @@ export function sanitizeOrder(rawItems: unknown, rawCosts: unknown): { items: Or
     const porte = (Object.keys(PORTES) as Porte[]).includes(i.porte as Porte) ? (i.porte as Porte) : 'medio';
     return {
       nome: String(i.nome ?? '').trim().slice(0, 120),
+      personalizado: i.personalizado === true,
       porte,
       alturaMm: n(i.alturaMm),
       resinaG: n(i.resinaG),
