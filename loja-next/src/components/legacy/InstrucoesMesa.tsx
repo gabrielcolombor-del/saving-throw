@@ -27,6 +27,23 @@ export function InstrucoesMesa() {
                 </p>
             </div>
 
+            <!-- Vídeo tutorial -->
+            <section class="mb-14" aria-labelledby="video-tutorial-titulo">
+                <h2 id="video-tutorial-titulo" class="text-2xl text-amber-400 font-title uppercase tracking-wider text-center mb-4">
+                    <i class="fa-brands fa-youtube"></i> Assista ao tutorial
+                </h2>
+                <div class="relative w-full overflow-hidden rounded-2xl border border-zinc-800 bg-black shadow-lg" style="aspect-ratio: 16 / 9;">
+                    <iframe
+                        class="absolute inset-0 w-full h-full"
+                        src="https://www.youtube-nocookie.com/embed/TJ_wJOkFjAs?rel=0"
+                        title="Tutorial: como usar a mesa de som do Estúdio Sonoro"
+                        loading="lazy"
+                        allow="accelerometer; autoplay; clipboard-write; encrypted-media; gyroscope; picture-in-picture; web-share"
+                        referrerpolicy="strict-origin-when-cross-origin"
+                        allowfullscreen></iframe>
+                </div>
+            </section>
+
             <!-- 1. Login e Salvamento em Nuvem -->
             <section class="mb-14">
                 <div class="flex items-center gap-3 mb-4">
