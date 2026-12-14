@@ -133,9 +133,12 @@ export async function POST(request: Request) {
         if (items.length === 0) {
           return NextResponse.json({ error: 'Adicione pelo menos um item ao pedido.' }, { status: 400 });
         }
-        // Cada item precisa ser uma peça do site, com o nome exato.
+        // Peça do site precisa do nome exato do catálogo; impressão personalizada só precisa de um nome.
+        if (items.some((i) => i.personalizado && !i.nome)) {
+          return NextResponse.json({ error: 'Descreva cada impressão personalizada.' }, { status: 400 });
+        }
         const catalogNames = new Set((await listCatalogEntries()).map((c) => c.name));
-        const unknown = items.filter((i) => !catalogNames.has(i.nome)).map((i) => i.nome || '(sem nome)');
+        const unknown = items.filter((i) => !i.personalizado && !catalogNames.has(i.nome)).map((i) => i.nome || '(sem nome)');
         if (unknown.length > 0) {
           return NextResponse.json({ error: `Itens fora do catálogo do site: ${unknown.join(', ')}.` }, { status: 400 });
         }
