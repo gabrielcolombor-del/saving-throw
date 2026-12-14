@@ -135,9 +135,14 @@ export type EntradaDiario = {
 
 export type Conta = { usuario: string; fichaId: string; temSenha: boolean };
 
+/** Quem pode receber dinheiro numa transferência: nome e tipo, sem o resto da ficha. */
+export type Destino = { id: string; nome: string; tipo: 'pj' | 'npc' };
+
 export type EstadoJogador = {
   papel: 'jogador';
   ficha: FichaCompleta;
+  /** As outras fichas da mesa (jogadores e NPCs), para transferir dinheiro. */
+  destinos: Destino[];
   permissoes: Permissoes;
   registros: Registro[];
   diario: EntradaDiario[];

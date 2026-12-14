@@ -24,6 +24,7 @@ import {
   semAcento,
   type Arma,
   type Contato,
+  type Destino,
   type FichaCompleta,
   type Item,
   type PermissaoId,
@@ -40,11 +41,14 @@ export function Ficha({
   agir: agirMesa,
   pode,
   mestre = false,
+  destinos = [],
 }: {
   ficha: FichaCompleta;
   agir: Agir;
   pode: (p: PermissaoId) => boolean;
   mestre?: boolean;
+  /** Outras fichas da mesa, para transferir dinheiro. */
+  destinos?: Destino[];
 }) {
   const agir: Agir = (tipo, dados) => agirMesa(tipo, { ...dados, fichaId: f.id });
   const editar = (campo: string, valor: unknown) => agir('editar', { campo, valor });
@@ -347,7 +351,13 @@ export function Ficha({
         </Quadro>
       </div>
 
-      <Dinheiro ficha={f} pode={mestre || pode('dinheiro')} podeComprar={mestre || pode('compras')} agir={agir} />
+      <Dinheiro
+        ficha={f}
+        pode={mestre || pode('dinheiro')}
+        podeComprar={mestre || pode('compras')}
+        destinos={destinos}
+        agir={agir}
+      />
 
       <Contatos
         contatos={f.contatos}
@@ -507,18 +517,30 @@ function Dinheiro({
   ficha: f,
   pode,
   podeComprar,
+  destinos,
   agir,
 }: {
   ficha: FichaCompleta;
   pode: boolean;
   podeComprar: boolean;
+  destinos: Destino[];
   agir: Agir;
 }) {
   const [lojaAberta, setLojaAberta] = useState(false);
+  const [para, setPara] = useState('');
+  const destino = destinos.find((d) => d.id === para);
   const [valor, setValor] = useState('');
   const [motivo, setMotivo] = useState('');
   const n = Math.trunc(Number(valor));
   const ok = n > 0 && motivo.trim().length > 0;
+  const podeTransferir = n > 0 && n <= f.dinheiro && !!destino;
+  const transferir = async () => {
+    if (await agir('transferir', { para, valor: n, motivo })) {
+      setValor('');
+      setMotivo('');
+      setPara('');
+    }
+  };
   const mover = async (sinal: 1 | -1) => {
     if (await agir('dinheiro', { valor: sinal * n, motivo })) {
       setValor('');
@@ -578,7 +600,42 @@ function Dinheiro({
               Gastar
             </button>
           </div>
-          <p className={s.apoio}>Cada entrada e saída fica anotada no Diário da Mesa.</p>
+          {destinos.length > 0 && (
+            <div className={s.transferir}>
+              <label className={s.campo}>
+                <span className={s.rotulo}>Transferir para</span>
+                <select className={s.entrada} value={para} onChange={(e) => setPara(e.target.value)}>
+                  <option value="">Escolha quem recebe</option>
+                  {(['pj', 'npc'] as const).map((tipo) => {
+                    const grupo = destinos.filter((d) => d.tipo === tipo);
+                    return (
+                      grupo.length > 0 && (
+                        <optgroup key={tipo} label={tipo === 'pj' ? 'Jogadores' : 'NPCs'}>
+                          {grupo.map((d) => (
+                            <option key={d.id} value={d.id}>
+                              {d.nome}
+                            </option>
+                          ))}
+                        </optgroup>
+                      )
+                    );
+                  })}
+                </select>
+              </label>
+              <button
+                type="button"
+                className={cx(s.botao, s.botaoClaro)}
+                disabled={!podeTransferir}
+                onClick={() => void transferir()}
+              >
+                <i className="fa-solid fa-right-left" aria-hidden />
+                {destino && n > 0 ? `Passar $${n} para ${destino.nome}` : 'Transferir'}
+              </button>
+            </div>
+          )}
+          <p className={s.apoio}>
+            Cada entrada, saída e transferência fica anotada no Diário da Mesa. Na transferência o motivo é opcional.
+          </p>
         </div>
       ) : (
         !podeComprar && <p className={s.apoio}>O mestre liberou só a leitura agora.</p>

@@ -2338,3 +2338,17 @@ button.pericia:active {
     transform: translateY(100%);
   }
 }
+
+/* Transferência de dinheiro entre fichas */
+.transferir {
+  display: grid;
+  gap: 0.6rem;
+  align-items: end;
+  padding-top: 0.8rem;
+  border-top: 1.5px dotted var(--linha);
+}
+@media (min-width: 46rem) {
+  .transferir {
+    grid-template-columns: minmax(0, 1fr) auto;
+  }
+}

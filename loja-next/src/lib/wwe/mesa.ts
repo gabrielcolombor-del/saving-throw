@@ -231,7 +231,18 @@ export async function carregarEstado(sessao: Sessao): Promise<Estado> {
 
   if (sessao.papel === 'jogador') {
     const { rows } = await pool.query<LinhaFicha>('SELECT * FROM wwe_fichas WHERE id = $1', [sessao.fichaId]);
-    return { papel: 'jogador', ficha: completa(rows[0], false), permissoes: mesa.permissoes, registros, ...doDiario };
+    const outras = await pool.query<{ id: string; tipo: 'pj' | 'npc'; nome: string }>(
+      `SELECT id, tipo, dados->>'nome' AS nome FROM wwe_fichas WHERE id <> $1 ORDER BY tipo DESC, created_at, id`,
+      [sessao.fichaId],
+    );
+    return {
+      papel: 'jogador',
+      ficha: completa(rows[0], false),
+      destinos: outras.rows.map((o) => ({ id: o.id, nome: o.nome || o.id, tipo: o.tipo })),
+      permissoes: mesa.permissoes,
+      registros,
+      ...doDiario,
+    };
   }
   const fichas = (await pool.query<LinhaFicha>('SELECT * FROM wwe_fichas ORDER BY tipo DESC, created_at, id')).rows;
   const contas = (await pool.query('SELECT usuario, ficha_id, senha_hash IS NOT NULL AS tem FROM wwe_contas')).rows;
@@ -294,6 +305,8 @@ async function acaoNaFicha(c: PoolClient, sessao: Sessao, tipo: string, corpo: C
   const id = sessao.papel === 'jogador' ? sessao.fichaId : String(corpo.fichaId ?? '');
 
   const mesa = await lerMesa(c);
+  // Transferências travam duas fichas: uma por vez na mesa inteira, para duas opostas não se travarem.
+  if (tipo === 'transferir') await c.query('SELECT pg_advisory_xact_lock(782002)');
   const { rows } = await c.query<LinhaFicha>('SELECT * FROM wwe_fichas WHERE id = $1 FOR UPDATE', [id]);
   if (!rows[0]) throw new ErroMesa('Ficha não encontrada.', 404);
   const f = atualizada(rows[0].dados);
@@ -393,6 +406,36 @@ async function acaoNaFicha(c: PoolClient, sessao: Sessao, tipo: string, corpo: C
         c,
         `${f.nome} ${valor > 0 ? 'recebeu' : 'gastou'} ${dinheiroTexto(Math.abs(valor))} (${motivo}). Agora tem ${dinheiroTexto(f.dinheiro)}.`,
         !pj,
+      );
+      break;
+    }
+
+    case 'transferir': {
+      exigir('dinheiro');
+      const para = String(corpo.para ?? '');
+      if (!para || para === id) throw new ErroMesa('Escolha para quem vai o dinheiro.');
+      const valor = inteiro(corpo.valor, 0, 100000);
+      if (valor < 1) throw new ErroMesa('Diga quanto vai ser transferido.');
+      const motivo = texto(corpo.motivo ?? '', 120).trim();
+      if (f.dinheiro < valor) throw new ErroMesa(`Só há ${dinheiroTexto(f.dinheiro)} na ficha.`);
+      const alvoLinha = (
+        await c.query<LinhaFicha>('SELECT * FROM wwe_fichas WHERE id = $1 FOR UPDATE', [para])
+      ).rows[0];
+      if (!alvoLinha) throw new ErroMesa('Essa ficha não existe mais.', 404);
+      const alvo = atualizada(alvoLinha.dados);
+      f.dinheiro -= valor;
+      alvo.dinheiro += valor;
+      await c.query('UPDATE wwe_fichas SET dados = $1 WHERE id = $2', [JSON.stringify(alvo), para]);
+      // O saldo de NPC fica só com o mestre; o de jogador aparece no Diário da Mesa.
+      const saldos = [
+        pj && `${f.nome} agora tem ${dinheiroTexto(f.dinheiro)}`,
+        alvoLinha.tipo === 'pj' && `${alvo.nome}, ${dinheiroTexto(alvo.dinheiro)}`,
+      ].filter(Boolean);
+      await registrar(
+        c,
+        `${f.nome} passou ${dinheiroTexto(valor)} para ${alvo.nome}${motivo ? ` (${motivo})` : ''}.` +
+          (saldos.length ? ` ${saldos.join('; ')}.` : ''),
+        !pj && alvoLinha.tipo !== 'pj',
       );
       break;
     }

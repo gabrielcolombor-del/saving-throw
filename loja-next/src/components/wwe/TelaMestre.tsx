@@ -76,7 +76,7 @@ export function TelaMestre({
           )}
           {aba === 'acessos' && <Acessos estado={estado} agir={agir} senhas={senhas} ver={ver} />}
           {aba === 'mesa' && aberta && (
-            <FichaDoMestre key={aberta.id} ficha={aberta} agir={agir} voltar={() => abrir(null)} />
+            <FichaDoMestre key={aberta.id} ficha={aberta} outras={estado.fichas} agir={agir} voltar={() => abrir(null)} />
           )}
           {aba === 'mesa' && !aberta && (
             <>
@@ -136,6 +136,7 @@ function VisaoDoJogador({ ficha, estado, voltar }: { ficha: FichaCompleta; estad
   const comoJogador: EstadoJogador = {
     papel: 'jogador',
     ficha: daFicha,
+    destinos: estado.fichas.filter((x) => x.id !== ficha.id).map(({ id, nome, tipo }) => ({ id, nome, tipo })),
     permissoes: estado.permissoes,
     registros: estado.registros.filter((r) => !r.secreto),
     diario: estado.diario,
@@ -245,7 +246,17 @@ function NovoNpc({ agir }: { agir: Agir }) {
   );
 }
 
-function FichaDoMestre({ ficha: f, agir, voltar }: { ficha: FichaCompleta; agir: Agir; voltar: () => void }) {
+function FichaDoMestre({
+  ficha: f,
+  outras,
+  agir,
+  voltar,
+}: {
+  ficha: FichaCompleta;
+  outras: FichaCompleta[];
+  agir: Agir;
+  voltar: () => void;
+}) {
   const [confirmando, setConfirmando] = useState(false);
   const editar = (campo: string, valor: unknown) => agir('editar', { fichaId: f.id, campo, valor });
 
@@ -321,7 +332,13 @@ function FichaDoMestre({ ficha: f, agir, voltar }: { ficha: FichaCompleta; agir:
         </div>
       </Quadro>
 
-      <Ficha ficha={f} agir={agir} pode={() => true} mestre />
+      <Ficha
+        ficha={f}
+        agir={agir}
+        pode={() => true}
+        mestre
+        destinos={outras.filter((x) => x.id !== f.id).map(({ id, nome, tipo }) => ({ id, nome, tipo }))}
+      />
     </>
   );
 }

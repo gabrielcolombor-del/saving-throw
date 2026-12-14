@@ -55,7 +55,7 @@ export function TelaJogador({ estado, agir, sair }: { estado: EstadoJogador; agi
           ) : (
             <>
               {ficha.criacao && <Criacao ficha={ficha} agir={agir} />}
-              <Ficha ficha={ficha} agir={agir} pode={pode} />
+              <Ficha ficha={ficha} agir={agir} pode={pode} destinos={estado.destinos} />
             </>
           )}
         </div>
