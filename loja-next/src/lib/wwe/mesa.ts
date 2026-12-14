@@ -38,6 +38,7 @@ import {
   type PermissaoId,
   type Permissoes,
 } from './regras';
+import { armaDoCatalogo } from './catalogo';
 import type { Sessao } from './sessao';
 
 /*
@@ -62,7 +63,7 @@ type DadosMesa = { permissoes: Permissoes };
 
 // O que depende do mestre nasce desligado: ele libera na aba Acessos.
 const MESA_INICIAL: DadosMesa = {
-  permissoes: { dinheiro: false, habilidades: false, inventario: false, evoluir: false },
+  permissoes: { dinheiro: false, habilidades: false, inventario: false, evoluir: false, compras: false },
 };
 
 async function transacao<T>(fn: (c: PoolClient) => Promise<T>): Promise<T> {
@@ -391,6 +392,23 @@ async function acaoNaFicha(c: PoolClient, sessao: Sessao, tipo: string, corpo: C
       await registrar(
         c,
         `${f.nome} ${valor > 0 ? 'recebeu' : 'gastou'} ${dinheiroTexto(Math.abs(valor))} (${motivo}). Agora tem ${dinheiroTexto(f.dinheiro)}.`,
+        !pj,
+      );
+      break;
+    }
+
+    case 'comprar': {
+      exigir('compras');
+      const arma = armaDoCatalogo(corpo.arma);
+      if (!arma) throw new ErroMesa('Essa arma não está no Grande Catálogo.');
+      if (f.dinheiro < arma.preco)
+        throw new ErroMesa(`${arma.nome} custa ${dinheiroTexto(arma.preco)}; só há ${dinheiroTexto(f.dinheiro)} na ficha.`);
+      if (f.armas.length >= 20) throw new ErroMesa('A ficha já tem 20 armas. Venda ou largue uma antes.');
+      f.dinheiro -= arma.preco;
+      f.armas = [...f.armas, { nome: arma.nome, espaco: arma.espaco, dano: arma.dano }];
+      await registrar(
+        c,
+        `${f.nome} comprou ${arma.nome} por ${dinheiroTexto(arma.preco)} (Grande Catálogo). Agora tem ${dinheiroTexto(f.dinheiro)}.`,
         !pj,
       );
       break;

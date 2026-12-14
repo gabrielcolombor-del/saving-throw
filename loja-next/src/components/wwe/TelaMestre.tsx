@@ -80,6 +80,27 @@ export function TelaMestre({
           )}
           {aba === 'mesa' && !aberta && (
             <>
+              <div className={s.lojaChave}>
+                <span>
+                  <strong>
+                    <i className="fa-solid fa-store" aria-hidden /> Loja do Grande Catálogo
+                  </strong>
+                  <br />
+                  <span className={s.apoio}>
+                    {estado.permissoes.compras
+                      ? 'Aberta: os jogadores veem o botão Comprar na aba Dinheiro.'
+                      : 'Fechada: o botão Comprar não aparece para os jogadores.'}
+                  </span>
+                </span>
+                <button
+                  type="button"
+                  className={cx(s.botao, !estado.permissoes.compras && s.botaoClaro)}
+                  aria-pressed={estado.permissoes.compras}
+                  onClick={() => void agir('permissao', { id: 'compras', valor: !estado.permissoes.compras })}
+                >
+                  {estado.permissoes.compras ? 'Fechar a loja' : 'Abrir a loja'}
+                </button>
+              </div>
               <Titulo nivel="h1" className={s.cartaoNome}>
                 Jogadores
               </Titulo>

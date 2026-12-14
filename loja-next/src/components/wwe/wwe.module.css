@@ -2093,3 +2093,248 @@ button.pericia:active {
 .molduraPlaca {
   padding: 1.45rem 1.55rem 1.55rem;
 }
+
+/* ---------- Loja do Grande Catálogo ---------- */
+
+.botaoComprar {
+  width: 100%;
+  margin-bottom: 1rem;
+  min-height: 2.9rem;
+  font-size: 1.05rem;
+}
+.botaoComprar i {
+  transition: transform 0.35s var(--mola);
+}
+.botaoComprar:hover:not(:disabled) i {
+  transform: rotate(-12deg) scale(1.2);
+}
+
+.lojaChave {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.75rem 1.25rem;
+  padding: 0.85rem 1.1rem;
+  border: 1.5px dashed var(--sangue);
+  border-radius: 6px;
+  background: rgb(236 208 189 / 0.35);
+}
+.lojaChave i {
+  margin-right: 0.3rem;
+}
+
+.loja {
+  width: min(46rem, calc(100% - 2rem));
+  max-height: min(88dvh, 52rem);
+  margin: auto;
+  padding: 0;
+  border: 0;
+  background: transparent;
+  color: var(--tinta);
+  font-family: var(--corpo);
+  overflow: visible;
+}
+.loja[open] {
+  animation: lojaAbre 0.45s var(--mola);
+}
+.loja::backdrop {
+  background: rgb(30 4 6 / 0.55);
+  backdrop-filter: blur(3px) sepia(0.4);
+  animation: aparecer 0.3s ease;
+}
+@keyframes lojaAbre {
+  from {
+    opacity: 0;
+    transform: translateY(30px) scale(0.96) rotate(-0.6deg);
+  }
+}
+.lojaCaixa {
+  position: relative;
+  display: flex;
+  flex-direction: column;
+  max-height: min(88dvh, 52rem);
+  border-radius: 10px;
+  background-color: var(--papel);
+  background-image:
+    var(--grao),
+    radial-gradient(ellipse at 50% 40%, transparent 55%, rgb(207 169 147 / 0.45));
+  background-size: 240px, auto;
+  box-shadow:
+    0 0 0 3px var(--sangue),
+    0 0 0 6px rgb(236 208 189 / 0.6),
+    0 0 0 8px var(--sangue),
+    0 30px 60px -20px rgb(30 4 6 / 0.7);
+  overflow: hidden;
+}
+.lojaTopo {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto auto;
+  align-items: center;
+  gap: 0.5rem 1rem;
+  padding: 1rem 1.25rem 0.9rem;
+  background-color: var(--sangue);
+  background-image: var(--grao-claro), linear-gradient(180deg, rgb(143 31 34 / 0.6), transparent);
+  background-size: 240px, auto;
+  color: var(--papel);
+}
+.lojaTopo .apoio {
+  color: var(--rosa);
+}
+.lojaTopo .botaoMini {
+  color: var(--papel);
+}
+.lojaCabeca {
+  display: grid;
+  gap: 0.15rem;
+}
+.lojaTitulo {
+  font-size: clamp(1.7rem, 5vw, 2.2rem);
+  color: var(--papel);
+}
+.lojaSaldo {
+  display: grid;
+  justify-items: end;
+  line-height: 1.1;
+}
+.lojaSaldo .dinheiro {
+  color: var(--papel);
+}
+.lojaCorpo {
+  display: grid;
+  gap: 1.4rem;
+  padding: 1.1rem 1.25rem 1.4rem;
+  overflow-y: auto;
+  overscroll-behavior: contain;
+  scrollbar-width: thin;
+}
+.lojaGrupo {
+  display: grid;
+  gap: 0.55rem;
+}
+.lojaGrupoTitulo {
+  font-size: 1.45rem;
+  padding-bottom: 0.25rem;
+  border-bottom: 2px solid var(--sangue);
+}
+.lojaLista {
+  display: grid;
+  gap: 0.5rem;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+.lojaArma {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
+  align-items: center;
+  gap: 0.75rem;
+  padding: 0.7rem 0.85rem;
+  border: 1.5px solid var(--linha);
+  border-radius: 5px;
+  background: rgb(255 250 240 / 0.6);
+  animation: aparecer 0.4s var(--suave) both;
+  animation-delay: calc(var(--i, 0) * 35ms + 0.1s);
+  transition:
+    transform 0.25s var(--mola),
+    border-color 0.2s,
+    box-shadow 0.25s;
+}
+.lojaArma:hover {
+  transform: translateX(3px);
+  border-color: var(--sangue);
+  box-shadow: -3px 0 0 var(--sangue);
+}
+.lojaArmaInfo {
+  display: grid;
+  gap: 0.15rem;
+  min-width: 0;
+}
+.lojaArmaNome {
+  font-size: 1.05rem;
+}
+.lojaArmaDados {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.1rem 0.9rem;
+  font-size: 0.88rem;
+  color: var(--tinta-2);
+}
+.lojaArmaDados i {
+  font-size: 0.8em;
+  color: var(--sangue-vivo);
+}
+.lojaComprar {
+  display: grid;
+  justify-items: center;
+  gap: 0.15rem;
+}
+.lojaPreco {
+  min-width: 5.2rem;
+  font-size: 1.05rem;
+}
+.lojaFalta {
+  font-size: 0.75rem;
+  color: var(--sangue-vivo);
+}
+.lojaRecibo {
+  position: absolute;
+  inset: auto 1rem 1rem;
+  margin: 0;
+  padding: 0.75rem 1rem;
+  border-left: 4px solid var(--rosa);
+  border-radius: 4px;
+  background: #2c0709;
+  color: var(--papel);
+  box-shadow: 0 12px 28px -10px rgb(30 4 6 / 0.7);
+  animation:
+    telegrama 0.5s var(--mola) both,
+    sumir 0.4s ease 2.2s forwards;
+}
+@keyframes sumir {
+  to {
+    opacity: 0;
+    transform: translateY(12px);
+  }
+}
+
+@media (max-width: 45.99rem) {
+  /* No celular a loja sobe de baixo, como uma gaveta. */
+  .loja {
+    width: 100%;
+    max-width: 100%;
+    max-height: 92dvh;
+    margin: auto 0 0;
+  }
+  .loja[open] {
+    animation: gaveta 0.45s var(--suave);
+  }
+  .lojaCaixa {
+    max-height: 92dvh;
+    border-radius: 14px 14px 0 0;
+    padding-bottom: env(safe-area-inset-bottom);
+    box-shadow:
+      0 -3px 0 var(--sangue),
+      0 -20px 50px -10px rgb(30 4 6 / 0.6);
+  }
+  .lojaTopo {
+    grid-template-columns: minmax(0, 1fr) auto;
+  }
+  .lojaSaldo {
+    grid-column: 1;
+    grid-row: 2;
+    justify-items: start;
+  }
+  .lojaTopo .botaoMini {
+    grid-column: 2;
+    grid-row: 1;
+  }
+  .lojaCorpo {
+    padding: 0.9rem 0.9rem 1.2rem;
+  }
+}
+@keyframes gaveta {
+  from {
+    transform: translateY(100%);
+  }
+}

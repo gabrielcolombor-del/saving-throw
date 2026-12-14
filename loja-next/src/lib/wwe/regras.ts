@@ -69,6 +69,7 @@ export const PERMISSOES = [
   { id: 'habilidades', nome: 'Marcar Habilidades novas', dica: 'Só as que o nível e os requisitos permitem (nível + 1 no total).' },
   { id: 'inventario', nome: 'Adicionar armas, itens e contatos', dica: 'O que entra, sai ou é trocado vai para o Diário da Mesa.' },
   { id: 'evoluir', nome: 'Subir Perícias, Atributos e Antecedentes', dica: 'Subir de nível com o XP (Atributo e Antecedente da tabela) e treinar Perícias.' },
+  { id: 'compras', nome: 'Comprar armas no Grande Catálogo', dica: 'Botão Comprar na aba Dinheiro: o preço sai na hora e a compra vai para o Diário da Mesa.' },
 ] as const;
 export type PermissaoId = (typeof PERMISSOES)[number]['id'];
 export type Permissoes = Record<PermissaoId, boolean>;
