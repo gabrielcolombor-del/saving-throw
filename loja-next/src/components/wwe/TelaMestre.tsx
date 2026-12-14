@@ -14,7 +14,7 @@ import {
 import { DiarioGrupo } from './DiarioGrupo';
 import { Ficha } from './Ficha';
 import { TelaJogador } from './TelaJogador';
-import { Circulos, Passo, Quadro, Registros, Texto, Titulo, cx, type Agir } from './ui';
+import { Circulos, Passo, Quadro, Registros, Texto, Titulo, Topo, cx, type Agir } from './ui';
 import s from './wwe.module.css';
 
 type Aba = 'mesa' | 'diario' | 'acessos';
@@ -55,39 +55,20 @@ export function TelaMestre({
 
   return (
     <>
-      <div className={s.topo}>
-        <Titulo nivel="p" className={s.marca}>
-          WWE
-        </Titulo>
-        <nav className={s.topoAbas} aria-label="Telas do mestre">
-          {(
-            [
-              ['mesa', 'Fichas'],
-              ['diario', 'Diário do grupo'],
-              ['acessos', 'Acessos'],
-            ] as const
-          ).map(([id, nome]) => (
-            <button
-              key={id}
-              type="button"
-              className={s.aba}
-              aria-current={aba === id ? 'page' : undefined}
-              onClick={() => {
-                setAba(id);
-                abrir(null);
-              }}
-            >
-              {nome}
-            </button>
-          ))}
-        </nav>
-        <div className={s.topoFim}>
-          <button type="button" className={cx(s.botao, s.botaoClaro)} onClick={sair}>
-            Sair
-          </button>
-        </div>
-      </div>
-
+      <Topo
+        rotulo="Telas do mestre"
+        abas={[
+          ['mesa', 'Fichas', 'fa-users'],
+          ['diario', 'Diário do grupo', 'fa-book-open'],
+          ['acessos', 'Acessos', 'fa-key'],
+        ]}
+        atual={aba}
+        mudar={(id) => {
+          setAba(id as Aba);
+          abrir(null);
+        }}
+        sair={sair}
+      />
       <div className={s.corpo}>
         <div className={s.principal}>
           {aba === 'diario' && (
@@ -188,7 +169,7 @@ function Cartao({ ficha: f, agir, abrir }: { ficha: FichaCompleta; agir: Agir; a
           pequenos
         />
         <div className={s.cartaoDados}>
-          <span>Defesa {f.defesa}</span>
+          <span>Defesa {f.defesa > 0 ? `+${f.defesa}` : f.defesa}</span>
           {f.tipo === 'pj' && (
             <>
               <span>Esperança {f.esperanca}</span>

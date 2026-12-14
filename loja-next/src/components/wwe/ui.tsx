@@ -1,7 +1,9 @@
 'use client';
 
-import { useState, type ReactNode } from 'react';
+import { useEffect, useRef, useState, type ReactNode } from 'react';
+import { flushSync } from 'react-dom';
 import { semAcento, type Registro } from '@/lib/wwe/regras';
+import { Estrela } from './Ornamentos';
 import s from './wwe.module.css';
 
 export const cx = (...c: (string | false | null | undefined)[]) => c.filter(Boolean).join(' ');
@@ -27,19 +29,131 @@ export function Titulo({
   );
 }
 
+/* ---------- Movimento ---------- */
+
+const semMovimento = () =>
+  typeof window === 'undefined' || window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+
+let observador: IntersectionObserver | null = null;
+
+/** Quadros entram na tela subindo um pouco, em cascata, quando aparecem na rolagem. */
+function observar(el: HTMLElement) {
+  if (typeof IntersectionObserver === 'undefined' || semMovimento()) {
+    el.dataset.visto = '';
+    return;
+  }
+  observador ??= new IntersectionObserver(
+    (entradas) => {
+      let n = 0;
+      for (const e of entradas) {
+        if (!e.isIntersecting) continue;
+        const alvo = e.target as HTMLElement;
+        alvo.style.setProperty('--atraso', `${Math.min(n++, 6) * 70}ms`);
+        alvo.dataset.visto = '';
+        observador?.unobserve(alvo);
+      }
+    },
+    { rootMargin: '0px 0px -6% 0px', threshold: 0.04 },
+  );
+  observador.observe(el);
+  return () => observador?.unobserve(el);
+}
+
+export function useRevelar<T extends HTMLElement>() {
+  const ref = useRef<T>(null);
+  useEffect(() => (ref.current ? observar(ref.current) : undefined), []);
+  return ref;
+}
+
+/**
+ * Troca de tela com a View Transitions API quando o navegador tem: a tela velha sai, a nova
+ * entra e o marcador da aba desliza. Sem a API (ou com "reduzir movimento"), só troca.
+ */
+export function comTransicao(trocar: () => void) {
+  const d = document as Document & { startViewTransition?: (cb: () => void) => { finished: Promise<void> } };
+  if (!d.startViewTransition || semMovimento()) return trocar();
+  document.documentElement.dataset.wweTroca = '';
+  const t = d.startViewTransition(() => flushSync(trocar));
+  t.finished.finally(() => delete document.documentElement.dataset.wweTroca);
+}
+
+/** Número que vira como placa quando muda. */
+export function Numero({ valor, className, sinal }: { valor: number; className?: string; sinal?: boolean }) {
+  return (
+    <span className={className}>
+      <span key={valor} className={s.virar}>
+        {sinal && valor > 0 ? `+${valor}` : valor}
+      </span>
+    </span>
+  );
+}
+
+/** Barra do topo: estrela, abas (no celular viram barra de baixo) e Sair. */
+export function Topo({
+  abas,
+  atual,
+  mudar,
+  sair,
+  rotulo,
+}: {
+  abas: readonly (readonly [id: string, nome: string, icone: string])[];
+  atual: string;
+  mudar: (id: string) => void;
+  sair?: () => void;
+  rotulo: string;
+}) {
+  return (
+    <header className={s.topo}>
+      <div className={s.topoMarca}>
+        <Estrela className={s.topoEstrela} />
+        <Titulo nivel="p" className={s.marca}>
+          WWE
+        </Titulo>
+      </div>
+      <nav className={s.topoAbas} aria-label={rotulo}>
+        {abas.map(([id, nome, icone]) => (
+          <button
+            key={id}
+            type="button"
+            className={s.aba}
+            aria-current={atual === id ? 'page' : undefined}
+            onClick={() => atual !== id && comTransicao(() => mudar(id))}
+          >
+            <i className={`fa-solid ${icone}`} aria-hidden />
+            <span>{nome}</span>
+            {atual === id && <span className={s.abaMarca} style={{ viewTransitionName: 'wwe-aba' }} aria-hidden />}
+          </button>
+        ))}
+      </nav>
+      <div className={s.topoFim}>
+        {sair && (
+          <button type="button" className={cx(s.botao, s.botaoClaro, s.botaoSair)} onClick={sair}>
+            <i className="fa-solid fa-door-open" aria-hidden />
+            <span>Sair</span>
+          </button>
+        )}
+      </div>
+      <span className={s.progresso} aria-hidden />
+    </header>
+  );
+}
+
 export function Quadro({
   titulo,
   extra,
   cheio,
+  className,
   children,
 }: {
   titulo?: string;
   extra?: ReactNode;
   cheio?: boolean;
+  className?: string;
   children: ReactNode;
 }) {
+  const ref = useRevelar<HTMLElement>();
   return (
-    <section className={cheio ? s.quadroCheio : s.quadro}>
+    <section ref={ref} className={cx(cheio ? s.quadroCheio : s.quadro, s.revelar, className)}>
       {titulo && (
         <div className={s.cabecalhoQuadro}>
           <Titulo className={s.quadroTitulo}>{titulo}</Titulo>
@@ -137,7 +251,7 @@ export function Passo({
       >
         <i className="fa-solid fa-minus" aria-hidden />
       </button>
-      {!soBotoes && <span className={s.passoValor}>{sinal && valor > 0 ? `+${valor}` : valor}</span>}
+      {!soBotoes && <Numero className={s.passoValor} valor={valor} sinal={sinal} />}
       <button
         type="button"
         className={s.botaoMini}
