@@ -2352,3 +2352,31 @@ button.pericia:active {
     grid-template-columns: minmax(0, 1fr) auto;
   }
 }
+
+/* ---------- Dependentes (Gangue e Companheiro) ---------- */
+.dependentes {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(min(100%, 16rem), 1fr));
+  gap: 1.25rem;
+}
+.entradaDependente {
+  width: 100%;
+  border: 0;
+  border-bottom: 2px solid var(--sangue);
+  background: transparent;
+  padding: 0 0 0.2rem;
+  font-family: var(--titulo);
+  font-size: 1.6rem;
+  color: inherit;
+}
+.dependenteFora {
+  filter: grayscale(0.7);
+  opacity: 0.72;
+  transition: filter 0.4s ease, opacity 0.4s ease;
+}
+.listaRegras {
+  margin: 0;
+  padding-left: 1.1rem;
+  display: grid;
+  gap: 0.45rem;
+}

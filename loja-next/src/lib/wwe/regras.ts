@@ -81,6 +81,16 @@ export type Recurso = { id: string; nome: string; usado: number; max: number };
 export type Pericia = { nome: string; mestre: boolean };
 export type Contato = { nome: string; quem: string; deve: string; nivel: number };
 
+/** Dependentes de classe: a Gangue do Chefe e o Companheiro Animal do Combatente. Círculos riscados, como na ficha. */
+export type Capanga = { nome: string; dor: number; vida: number };
+export type Gangue = {
+  lealdade: number;
+  /** Círculos de Vida a mais para cada capanga (rótulo durões, Gangue Veterana, Heróis até o Fim). */
+  vidaExtra: number;
+  capangas: Capanga[];
+};
+export type Companheiro = { nome: string; especie: string; dor: number; vida: number };
+
 export type Ficha = {
   nome: string;
   conceito: string;
@@ -109,6 +119,8 @@ export type Ficha = {
   montaria: { nome: string; potencia: number; resistencia: number; fidelidade: number; dor: number; vida: number };
   dinheiro: number;
   contatos: Contato[];
+  gangue: Gangue;
+  companheiro: Companheiro;
   anotacoes: string;
 };
 
@@ -173,6 +185,26 @@ export const MAX_DOR = 6;
 
 export const maxVida = (f: Ficha) => 6 + f.atributos.fisico + (f.vidaExtra ?? 0);
 export const maxVidaMontaria = (f: Ficha) => 6 + f.montaria.resistencia;
+
+/* ---------- Dependentes de classe ---------- */
+
+export const NUM_CAPANGAS = 5;
+export const MAX_LEALDADE = 3;
+export const MAX_VIDA_EXTRA_CAPANGA = 6;
+export const gangueNova = (): Gangue => ({
+  lealdade: 1,
+  vidaExtra: 0,
+  capangas: Array.from({ length: NUM_CAPANGAS }, () => ({ nome: '', dor: 0, vida: 0 })),
+});
+/** Livro: 2 Círculos de Vida por capanga; Dor como NPC comum (6). */
+export const maxVidaCapanga = (f: Ficha) => 2 + f.gangue.vidaExtra;
+/** Ficha do Combatente: 6 Vida, +2 com Laços com o Companheiro, +2 com Besta Lendária. */
+export const maxVidaCompanheiro = (f: Ficha) =>
+  6 + (f.aprendidos.includes('lacos-com-o-companheiro') ? 2 : 0) + (f.aprendidos.includes('besta-lendaria') ? 2 : 0);
+/** Qual aba de dependentes a ficha tem. */
+export const dependentesDa = (f: Ficha): 'gangue' | 'companheiro' | null =>
+  f.classe === 'chefe' ? 'gangue' : f.classe === 'combatente' ? 'companheiro' : null;
+export const ESPECIES_COMPANHEIRO = ['Lobo', 'Gavião', 'Cão de caça', 'Coiote'];
 export const maxMovimentos = (f: Ficha) => 1 + f.atributos.velocidade;
 export const maxAcoes = (f: Ficha) => 1 + f.atributos.coragem;
 /** XP para sair do nível atual (livro, seção 8). Ao subir, o XP volta a 0. */
@@ -300,6 +332,8 @@ export function fichaNova(nome: string, classe: string | null, criacao: boolean)
     montaria: { nome: '', potencia: 0, resistencia: 0, fidelidade: 0, dor: 0, vida: 0 },
     dinheiro: 200,
     contatos: [],
+    gangue: gangueNova(),
+    companheiro: { nome: '', especie: '', dor: 0, vida: 0 },
     anotacoes: '',
   };
   sincronizarRecursos(f);

@@ -12,6 +12,7 @@ import {
   type FichaCompleta,
 } from '@/lib/wwe/regras';
 import { DiarioGrupo } from './DiarioGrupo';
+import { Dependentes } from './Dependentes';
 import { Ficha } from './Ficha';
 import { TelaJogador } from './TelaJogador';
 import { Circulos, Passo, Quadro, Registros, Texto, Titulo, Topo, cx, type Agir } from './ui';
@@ -338,6 +339,7 @@ function FichaDoMestre({
         mestre
         destinos={outras.filter((x) => x.id !== f.id).map(({ id, nome, tipo }) => ({ id, nome, tipo }))}
       />
+      <Dependentes ficha={f} agir={agir} />
     </>
   );
 }

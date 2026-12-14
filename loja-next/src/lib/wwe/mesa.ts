@@ -22,6 +22,12 @@ import {
   fichaNova,
   maxVida,
   maxVidaMontaria,
+  MAX_LEALDADE,
+  MAX_VIDA_EXTRA_CAPANGA,
+  NUM_CAPANGAS,
+  dependentesDa,
+  maxVidaCapanga,
+  maxVidaCompanheiro,
   bloqueioHabilidade,
   vezesDa,
   pontosRestantes,
@@ -499,6 +505,53 @@ async function acaoNaFicha(c: PoolClient, sessao: Sessao, tipo: string, corpo: C
         f.montaria[campo] = inteiro(corpo.valor, 0, 9);
         f.montaria.vida = Math.min(f.montaria.vida, maxVidaMontaria(f));
       } else throw new ErroMesa('Campo inválido.');
+      break;
+    }
+
+    case 'dependente': {
+      // Gangue e Companheiro o jogador marca sozinho, como a montaria.
+      const tem = dependentesDa(f);
+      const campo = corpo.campo;
+      if (corpo.alvo === 'gangue' && tem === 'gangue') {
+        const g = f.gangue;
+        if (campo === 'lealdade') {
+          const antes = g.lealdade;
+          g.lealdade = inteiro(corpo.valor, 0, MAX_LEALDADE);
+          if (g.lealdade !== antes)
+            await registrar(
+              c,
+              `A Lealdade da Gangue de ${f.nome} ${g.lealdade > antes ? 'subiu' : 'caiu'} para ${g.lealdade}.`,
+              !pj,
+            );
+        } else if (campo === 'vidaExtra') {
+          g.vidaExtra = inteiro(corpo.valor, 0, MAX_VIDA_EXTRA_CAPANGA);
+          for (const k of g.capangas) k.vida = Math.min(k.vida, maxVidaCapanga(f));
+        } else throw new ErroMesa('Campo inválido.');
+      } else if (corpo.alvo === 'capanga' && tem === 'gangue') {
+        const i = inteiro(corpo.indice, 0, NUM_CAPANGAS - 1);
+        while (f.gangue.capangas.length < NUM_CAPANGAS) f.gangue.capangas.push({ nome: '', dor: 0, vida: 0 });
+        const k = f.gangue.capangas[i];
+        const quem = k.nome.trim() || `Capanga ${i + 1}`;
+        if (campo === 'nome') k.nome = texto(corpo.valor, 40);
+        else if (campo === 'dor') k.dor = inteiro(corpo.valor, 0, MAX_DOR);
+        else if (campo === 'vida') {
+          const antes = k.vida;
+          k.vida = inteiro(corpo.valor, 0, maxVidaCapanga(f));
+          if (k.vida === maxVidaCapanga(f) && antes < k.vida)
+            await registrar(c, `${quem}, da Gangue de ${f.nome}, saiu de ação.`, !pj);
+        } else throw new ErroMesa('Campo inválido.');
+      } else if (corpo.alvo === 'companheiro' && tem === 'companheiro') {
+        const a = f.companheiro;
+        if (campo === 'nome') a.nome = texto(corpo.valor, 40);
+        else if (campo === 'especie') a.especie = texto(corpo.valor, 40);
+        else if (campo === 'dor') a.dor = inteiro(corpo.valor, 0, MAX_DOR);
+        else if (campo === 'vida') {
+          const antes = a.vida;
+          a.vida = inteiro(corpo.valor, 0, maxVidaCompanheiro(f));
+          if (a.vida === maxVidaCompanheiro(f) && antes < a.vida)
+            await registrar(c, `${a.nome || 'O companheiro'} de ${f.nome} caiu em combate.`, !pj);
+        } else throw new ErroMesa('Campo inválido.');
+      } else throw new ErroMesa('Essa ficha não tem esse dependente.');
       break;
     }
 

@@ -9,6 +9,7 @@ import {
   MAX_ANTECEDENTE_INICIAL,
   bonusDoNivel,
   custoNivel,
+  dependentesDa,
   descreverBonus,
   pontosRestantes,
   type Distribuicao,
@@ -16,6 +17,7 @@ import {
   type FichaCompleta,
   type PermissaoId,
 } from '@/lib/wwe/regras';
+import { Dependentes } from './Dependentes';
 import { DiarioGrupo } from './DiarioGrupo';
 import { Ficha } from './Ficha';
 import { Numero, Passo, Quadro, Titulo, Topo, cx, type Agir } from './ui';
@@ -24,7 +26,8 @@ import s from './wwe.module.css';
 export function TelaJogador({ estado, agir, sair }: { estado: EstadoJogador; agir: Agir; sair?: () => void }) {
   const { ficha, permissoes } = estado;
   const pode = (p: PermissaoId) => permissoes[p];
-  const [aba, setAba] = useState<'ficha' | 'diario'>('ficha');
+  const [aba, setAba] = useState<'ficha' | 'dependentes' | 'diario'>('ficha');
+  const dependentes = dependentesDa(ficha);
 
   return (
     <>
@@ -32,11 +35,16 @@ export function TelaJogador({ estado, agir, sair }: { estado: EstadoJogador; agi
         rotulo="Telas do jogador"
         abas={[
           ['ficha', 'Ficha', 'fa-scroll'],
+          ...(dependentes === 'gangue'
+            ? ([['dependentes', 'Gangue', 'fa-people-group']] as const)
+            : dependentes === 'companheiro'
+              ? ([['dependentes', 'Companheiro', 'fa-paw']] as const)
+              : []),
           ['diario', 'Diário do grupo', 'fa-book-open'],
         ]}
         atual={aba}
         mudar={(id) => {
-          setAba(id as 'ficha' | 'diario');
+          setAba(id as 'ficha' | 'dependentes' | 'diario');
           window.scrollTo({ top: 0 });
         }}
         sair={sair}
@@ -52,6 +60,8 @@ export function TelaJogador({ estado, agir, sair }: { estado: EstadoJogador; agi
               meuId={ficha.id}
               inerte={!sair}
             />
+          ) : aba === 'dependentes' && dependentes ? (
+            <Dependentes ficha={ficha} agir={agir} />
           ) : (
             <>
               {ficha.criacao && <Criacao ficha={ficha} agir={agir} />}
