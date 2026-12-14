@@ -350,7 +350,7 @@ function FichaDoMestre({
         mestre
         destinos={outras.filter((x) => x.id !== f.id).map(({ id, nome, tipo }) => ({ id, nome, tipo }))}
       />
-      <Dependentes ficha={f} agir={agir} />
+      <Dependentes ficha={f} agir={agir} mestre />
     </>
   );
 }

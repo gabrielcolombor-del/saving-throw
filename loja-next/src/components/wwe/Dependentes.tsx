@@ -10,24 +10,32 @@ import {
   maxVidaCompanheiro,
   type FichaCompleta,
 } from '@/lib/wwe/regras';
-import { Circulos, Passo, Quadro, Texto, Titulo, cx, type Agir, type Moldura } from './ui';
+import { Circulos, Numero, Passo, Quadro, Texto, Titulo, cx, type Agir, type Moldura } from './ui';
 import s from './wwe.module.css';
 
 /**
  * A aba dos dependentes da classe: a Gangue do Chefe (5 capangas) ou o Companheiro Animal do Combatente.
  * O jogador marca tudo sozinho, como a montaria.
  */
-export function Dependentes({ ficha: f, agir: agirMesa }: { ficha: FichaCompleta; agir: Agir }) {
+export function Dependentes({
+  ficha: f,
+  agir: agirMesa,
+  mestre = false,
+}: {
+  ficha: FichaCompleta;
+  agir: Agir;
+  mestre?: boolean;
+}) {
   const agir: Agir = (tipo, dados) => agirMesa(tipo, { ...dados, fichaId: f.id });
   const tipo = dependentesDa(f);
-  if (tipo === 'gangue') return <Gangue ficha={f} agir={agir} />;
+  if (tipo === 'gangue') return <Gangue ficha={f} agir={agir} mestre={mestre} />;
   if (tipo === 'companheiro') return <Companheiro ficha={f} agir={agir} />;
   return null;
 }
 
 const MOLDURAS_CAPANGA: Moldura[] = ['bilhete', 'ingresso', 'corda', 'placa', 'cantoneira'];
 
-function Gangue({ ficha: f, agir }: { ficha: FichaCompleta; agir: Agir }) {
+function Gangue({ ficha: f, agir, mestre }: { ficha: FichaCompleta; agir: Agir; mestre: boolean }) {
   const g = f.gangue;
   const max = maxVidaCapanga(f);
   const mudar = (campo: string, valor: unknown) => agir('dependente', { alvo: 'gangue', campo, valor });
@@ -60,17 +68,22 @@ function Gangue({ ficha: f, agir }: { ficha: FichaCompleta; agir: Agir }) {
               <Titulo nivel="h3" className={s.numeroNome}>
                 Vida extra
               </Titulo>
-              <Passo
-                rotulo="Círculos de Vida extras por capanga"
-                valor={g.vidaExtra}
-                max={MAX_VIDA_EXTRA_CAPANGA}
-                mudar={(v) => void mudar('vidaExtra', v)}
-              />
+              {mestre ? (
+                <Passo
+                  rotulo="Círculos de Vida extras por capanga"
+                  valor={g.vidaExtra}
+                  max={MAX_VIDA_EXTRA_CAPANGA}
+                  mudar={(v) => void mudar('vidaExtra', v)}
+                />
+              ) : (
+                <Numero className={s.numeroValor} valor={g.vidaExtra} sinal />
+              )}
             </div>
           </div>
           <p className={s.apoio}>
             Ordenar a Gangue: role +Lealdade. Gaste 1 Lealdade para eles agirem sem rolar ou levarem um golpe no
-            seu lugar. Vida extra por capanga: rótulo durões (+1), Gangue Veterana (+1), Heróis até o Fim (+2).
+            seu lugar. A Vida extra por capanga só sobe com Habilidade (Gangue Veterana +1, Heróis até o Fim +2), e
+            quem ajusta é o mestre.
           </p>
         </div>
       </Quadro>
