@@ -1,4 +1,4 @@
-import { classePorId, type Movimento } from './classes';
+import { classePorId, type Habilidade } from './classes';
 
 /*
  * Regras da campanha WWE (Velho Oeste) que valem para o servidor e para as telas.
@@ -60,12 +60,15 @@ export const NIVEIS_CONTATO = [
   ['Leal', 'Arrisca a pele, esconde você da lei, empresta o que tem.'],
 ] as const;
 
-/** O que os jogadores podem fazer sozinhos; o mestre liga e desliga cada uma. */
+/**
+ * O que o mestre libera para os jogadores. Fora daqui o jogador faz sozinho:
+ * XP, Esperança, Cartas de Sina, Vida, Dor, usos de Habilidade, tudo da montaria e as anotações.
+ */
 export const PERMISSOES = [
-  { id: 'condicoes', nome: 'Marcar dor, vida e recursos', dica: 'Círculos de dor e vida, montaria e usos de habilidade.' },
-  { id: 'pontos', nome: 'Anotar Esperança, Cartas de Sina e XP', dica: 'Os dados rolam na mesa; aqui cada um anota o que ganhou ou gastou.' },
-  { id: 'inventario', nome: 'Editar itens, armas e anotações', dica: 'Inclui nome, conceito e nome da montaria.' },
-  { id: 'evoluir', nome: 'Subir de nível com XP', dica: 'O sistema cobra o XP e só libera movimentos válidos.' },
+  { id: 'dinheiro', nome: 'Gastar ou receber dinheiro', dica: 'Cada entrada e saída pede o motivo e vai para o Diário da Mesa.' },
+  { id: 'habilidades', nome: 'Marcar Habilidades novas', dica: 'Só as que o nível e os requisitos permitem (nível + 1 no total).' },
+  { id: 'inventario', nome: 'Adicionar armas, itens e contatos', dica: 'O que entra, sai ou é trocado vai para o Diário da Mesa.' },
+  { id: 'evoluir', nome: 'Subir Perícias, Atributos e Antecedentes', dica: 'Subir de nível com o XP (Atributo e Antecedente da tabela) e treinar Perícias.' },
 ] as const;
 export type PermissaoId = (typeof PERMISSOES)[number]['id'];
 export type Permissoes = Record<PermissaoId, boolean>;
@@ -96,9 +99,8 @@ export type Ficha = {
   defesa: number;
   esperanca: number;
   sina: number;
-  /** Movimentos aprendidos ao evoluir; os iniciais da classe são sempre dela */
+  /** Habilidades marcadas (as iniciais da classe são sempre dela). Repetida = escolhida de novo. */
   aprendidos: string[];
-  habilidades: string;
   recursos: Recurso[];
   itens: Item[];
   armas: Arma[];
@@ -112,6 +114,23 @@ export type FichaCompleta = Ficha & { id: string; tipo: 'pj' | 'npc'; segredo?: 
 
 export type Registro = { id: number; quando: string; secreto: boolean; texto: string };
 
+/** Local de uma entrada no mapa do grupo; x e y em % da imagem. */
+export type LocalMapa = { nome: string; x: number | null; y: number | null };
+
+/** Entrada do Diário do grupo: o que o grupo descobriu, escrito por quem estava lá. */
+export type EntradaDiario = {
+  id: number;
+  /** Dia da sessão (AAAA-MM-DD). */
+  dia: string;
+  titulo: string;
+  texto: string;
+  npcs: string[];
+  local: LocalMapa | null;
+  autor: string;
+  /** Ficha de quem escreveu; null = mestre. Só o autor e o mestre editam. */
+  autorId: string | null;
+};
+
 export type Conta = { usuario: string; fichaId: string; temSenha: boolean };
 
 export type EstadoJogador = {
@@ -119,6 +138,9 @@ export type EstadoJogador = {
   ficha: FichaCompleta;
   permissoes: Permissoes;
   registros: Registro[];
+  diario: EntradaDiario[];
+  /** Muda quando o mestre troca o mapa (0 = sem mapa). */
+  mapaVersao: number;
 };
 export type EstadoMestre = {
   papel: 'mestre';
@@ -126,6 +148,8 @@ export type EstadoMestre = {
   permissoes: Permissoes;
   registros: Registro[];
   contas: Conta[];
+  diario: EntradaDiario[];
+  mapaVersao: number;
 };
 export type Estado = EstadoJogador | EstadoMestre;
 
@@ -188,20 +212,36 @@ export function pontosRestantes(d: Distribuicao) {
   };
 }
 
-export function movimentosDaFicha(f: Ficha): Movimento[] {
-  const classe = classePorId(f.classe);
-  if (!classe) return [];
-  const extras = [...classe.evolucao, ...classe.avancados].filter((m) => f.aprendidos.includes(m.id));
-  return [...classe.iniciais, ...extras];
+/** Quantas vezes a ficha tem a Habilidade (as iniciais contam 1). */
+export const vezesDa = (f: Ficha, h: Habilidade) =>
+  (h.inicial ? 1 : 0) + f.aprendidos.filter((id) => id === h.id).length;
+
+/** Habilidades que a ficha tem, na ordem da ficha da classe. */
+export function habilidadesDaFicha(f: Ficha): Habilidade[] {
+  return (classePorId(f.classe)?.habilidades ?? []).filter((h) => vezesDa(f, h) > 0);
 }
 
-/** Movimentos que a ficha pode aprender ao chegar no próximo nível. */
-export function movimentosDisponiveis(f: Ficha): Movimento[] {
+/** Livro: começa com as iniciais, a da Origem e mais 1; ganha 1 a cada nível. */
+export const vagasHabilidade = (f: Ficha) => f.nivel + 1 - f.aprendidos.length;
+
+/** Por que o jogador ainda não pode marcar esta Habilidade (null = pode). */
+export function bloqueioHabilidade(f: Ficha, h: Habilidade): string | null {
+  if (vezesDa(f, h) >= h.vezes) return h.vezes > 1 ? `Já escolhida ${h.vezes} vezes.` : 'Já marcada.';
+  if (f.nivel < h.nivel) return `Exige nível ${h.nivel}.`;
   const classe = classePorId(f.classe);
-  if (!classe) return [];
-  const lista = f.nivel + 1 >= NIVEL_AVANCADAS ? [...classe.evolucao, ...classe.avancados] : classe.evolucao;
-  return lista.filter((m) => !f.aprendidos.includes(m.id) && (!m.exige || f.aprendidos.includes(m.exige)));
+  if (h.exige.length) {
+    const tem = h.exige.some((id) => {
+      const x = classe?.habilidades.find((y) => y.id === id);
+      return !!x && vezesDa(f, x) > 0;
+    });
+    if (!tem) return `Exige ${h.requisito}.`;
+  }
+  if (vagasHabilidade(f) <= 0) return 'Sem vaga: suba de nível para marcar outra.';
+  return null;
 }
+
+/** Nomes antigos, ainda usados nas telas. */
+export const movimentosDaFicha = habilidadesDaFicha;
 
 /* ---------- Fichas novas ---------- */
 
@@ -212,7 +252,7 @@ const RECURSOS: Record<string, Recurso> = {
 
 /** Garante na ficha os contadores dos movimentos que têm número de usos. */
 export function sincronizarRecursos(f: Ficha) {
-  for (const m of movimentosDaFicha(f)) {
+  for (const m of habilidadesDaFicha(f)) {
     const r = RECURSOS[m.id];
     if (r && !f.recursos.some((x) => x.id === r.id)) f.recursos.push({ ...r });
   }
@@ -245,7 +285,6 @@ export function fichaNova(nome: string, classe: string | null, criacao: boolean)
     esperanca: 0,
     sina: 0,
     aprendidos: [],
-    habilidades: '',
     recursos: [],
     itens: [],
     armas: [],

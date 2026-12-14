@@ -20,13 +20,15 @@ import {
   fichaNova,
   maxVida,
   maxVidaMontaria,
-  movimentosDisponiveis,
+  bloqueioHabilidade,
+  vezesDa,
   pontosRestantes,
   sincronizarRecursos,
   vidaGanha,
   type Arma,
   type Contato,
   type Distribuicao,
+  type EntradaDiario,
   type Estado,
   type Ficha,
   type FichaCompleta,
@@ -56,8 +58,9 @@ export class ErroMesa extends Error {
 type Corpo = Record<string, unknown>;
 type DadosMesa = { permissoes: Permissoes };
 
+// O que depende do mestre nasce desligado: ele libera na aba Acessos.
 const MESA_INICIAL: DadosMesa = {
-  permissoes: { condicoes: true, pontos: true, inventario: true, evoluir: true },
+  permissoes: { dinheiro: false, habilidades: false, inventario: false, evoluir: false },
 };
 
 async function transacao<T>(fn: (c: PoolClient) => Promise<T>): Promise<T> {
@@ -101,6 +104,18 @@ export async function prepararMesa() {
         ficha_id VARCHAR(60) NOT NULL REFERENCES wwe_fichas(id)
       );
       CREATE TABLE IF NOT EXISTS wwe_mesa (id INT PRIMARY KEY, dados JSONB NOT NULL);
+      CREATE TABLE IF NOT EXISTS wwe_diario (
+        id BIGSERIAL PRIMARY KEY,
+        dia DATE NOT NULL DEFAULT CURRENT_DATE,
+        titulo TEXT NOT NULL DEFAULT '',
+        texto TEXT NOT NULL DEFAULT '',
+        npcs JSONB NOT NULL DEFAULT '[]',
+        local JSONB,
+        autor TEXT NOT NULL DEFAULT '',
+        autor_id VARCHAR(60),
+        created_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
+      );
+      CREATE TABLE IF NOT EXISTS wwe_mapa (id INT PRIMARY KEY, imagem TEXT NOT NULL, versao INT NOT NULL DEFAULT 1);
       CREATE TABLE IF NOT EXISTS wwe_registros (
         id BIGSERIAL PRIMARY KEY,
         secreto BOOLEAN NOT NULL DEFAULT FALSE,
@@ -113,6 +128,8 @@ export async function prepararMesa() {
       ALTER TABLE wwe_contas ENABLE ROW LEVEL SECURITY;
       ALTER TABLE wwe_mesa ENABLE ROW LEVEL SECURITY;
       ALTER TABLE wwe_registros ENABLE ROW LEVEL SECURITY;
+      ALTER TABLE wwe_diario ENABLE ROW LEVEL SECURITY;
+      ALTER TABLE wwe_mapa ENABLE ROW LEVEL SECURITY;
     `);
     // Registros da primeira versão, quando dados, testes e iniciativa também rodavam aqui.
     await c.query(`DELETE FROM wwe_registros WHERE rolagem IS NOT NULL OR texto LIKE 'O mestre pediu um teste%'
@@ -152,7 +169,7 @@ const completa = (l: LinhaFicha, comSegredo: boolean): FichaCompleta => ({
 
 async function lerMesa(c: Pick<PoolClient, 'query'>, travar = false): Promise<DadosMesa> {
   const { rows } = await c.query(`SELECT dados FROM wwe_mesa WHERE id = 1${travar ? ' FOR UPDATE' : ''}`);
-  // Permissão nova nasce ligada; as que saíram (como "rolar") somem daqui.
+  // Permissão nova nasce desligada; as que saíram (como "rolar") somem daqui.
   const salvas: Partial<Permissoes> = rows[0].dados.permissoes ?? {};
   const permissoes = { ...MESA_INICIAL.permissoes };
   for (const p of PERMISSOES) if (typeof salvas[p.id] === 'boolean') permissoes[p.id] = salvas[p.id]!;
@@ -162,9 +179,37 @@ async function lerMesa(c: Pick<PoolClient, 'query'>, travar = false): Promise<Da
 const gravarMesa = (c: PoolClient, m: DadosMesa) =>
   c.query('UPDATE wwe_mesa SET dados = $1 WHERE id = 1', [JSON.stringify(m)]);
 
+async function lerDiario(): Promise<{ diario: EntradaDiario[]; mapaVersao: number }> {
+  const diario = (
+    await pool!.query(
+      `SELECT id, to_char(dia, 'YYYY-MM-DD') AS dia, titulo, texto, npcs, local, autor, autor_id
+         FROM wwe_diario ORDER BY dia DESC, id DESC LIMIT 1000`,
+    )
+  ).rows.map((r) => ({
+    id: Number(r.id),
+    dia: r.dia,
+    titulo: r.titulo,
+    texto: r.texto,
+    npcs: r.npcs,
+    local: r.local,
+    autor: r.autor,
+    autorId: r.autor_id,
+  }));
+  const mapa = await pool!.query('SELECT versao FROM wwe_mapa WHERE id = 1');
+  return { diario, mapaVersao: mapa.rows[0]?.versao ?? 0 };
+}
+
+/** Imagem do mapa do grupo (data URL), para a rota que a entrega. */
+export async function lerMapa(): Promise<string | null> {
+  if (!pool) return null;
+  const { rows } = await pool.query('SELECT imagem FROM wwe_mapa WHERE id = 1');
+  return rows[0]?.imagem ?? null;
+}
+
 export async function carregarEstado(sessao: Sessao): Promise<Estado> {
   if (!pool) throw new ErroMesa('Banco de dados indisponível no momento.', 503);
   const mestre = sessao.papel === 'mestre';
+  const doDiario = await lerDiario();
   const mesa = await lerMesa(pool);
   const registros = (
     await pool.query(
@@ -180,7 +225,7 @@ export async function carregarEstado(sessao: Sessao): Promise<Estado> {
 
   if (sessao.papel === 'jogador') {
     const { rows } = await pool.query<LinhaFicha>('SELECT * FROM wwe_fichas WHERE id = $1', [sessao.fichaId]);
-    return { papel: 'jogador', ficha: completa(rows[0], false), permissoes: mesa.permissoes, registros };
+    return { papel: 'jogador', ficha: completa(rows[0], false), permissoes: mesa.permissoes, registros, ...doDiario };
   }
   const fichas = (await pool.query<LinhaFicha>('SELECT * FROM wwe_fichas ORDER BY tipo DESC, created_at, id')).rows;
   const contas = (await pool.query('SELECT usuario, ficha_id, senha_hash IS NOT NULL AS tem FROM wwe_contas')).rows;
@@ -195,6 +240,7 @@ export async function carregarEstado(sessao: Sessao): Promise<Estado> {
     contas: contas
       .map((c) => ({ usuario: c.usuario, fichaId: c.ficha_id, temSenha: c.tem }))
       .sort((a, b) => ordem.indexOf(a.fichaId) - ordem.indexOf(b.fichaId)),
+    ...doDiario,
   };
 }
 
@@ -253,7 +299,6 @@ async function acaoNaFicha(c: PoolClient, sessao: Sessao, tipo: string, corpo: C
 
   switch (tipo) {
     case 'marcar': {
-      exigir('condicoes');
       switch (corpo.campo) {
         case 'dor':
           f.dor = inteiro(corpo.valor, 0, MAX_DOR);
@@ -274,7 +319,6 @@ async function acaoNaFicha(c: PoolClient, sessao: Sessao, tipo: string, corpo: C
     }
 
     case 'recurso': {
-      exigir('condicoes');
       const r = f.recursos.find((x) => x.id === corpo.id);
       if (!r) throw new ErroMesa('Recurso não encontrado.', 404);
       r.usado = inteiro(corpo.valor, 0, r.max);
@@ -282,7 +326,6 @@ async function acaoNaFicha(c: PoolClient, sessao: Sessao, tipo: string, corpo: C
     }
 
     case 'pontos': {
-      exigir('pontos');
       const campo = corpo.campo;
       if (campo !== 'esperanca' && campo !== 'sina' && campo !== 'xp') throw new ErroMesa('Campo inválido.');
       f[campo] = inteiro(corpo.valor, 0, 99);
@@ -290,7 +333,6 @@ async function acaoNaFicha(c: PoolClient, sessao: Sessao, tipo: string, corpo: C
     }
 
     case 'escrever': {
-      exigir('inventario');
       switch (corpo.campo) {
         case 'nome': {
           const nome = texto(corpo.valor, 60).trim();
@@ -300,9 +342,6 @@ async function acaoNaFicha(c: PoolClient, sessao: Sessao, tipo: string, corpo: C
         }
         case 'conceito':
           f.conceito = texto(corpo.valor, 200);
-          break;
-        case 'habilidades':
-          f.habilidades = texto(corpo.valor, 4000);
           break;
         case 'anotacoes':
           f.anotacoes = texto(corpo.valor, 8000);
@@ -337,7 +376,7 @@ async function acaoNaFicha(c: PoolClient, sessao: Sessao, tipo: string, corpo: C
     }
 
     case 'dinheiro': {
-      exigir('inventario');
+      exigir('dinheiro');
       const valor = inteiro(corpo.valor, -100000, 100000);
       const motivo = texto(corpo.motivo ?? '', 120).trim();
       if (!valor) throw new ErroMesa('Diga quanto entrou ou saiu.');
@@ -379,6 +418,64 @@ async function acaoNaFicha(c: PoolClient, sessao: Sessao, tipo: string, corpo: C
             !pj,
           );
       }
+      break;
+    }
+
+    case 'montaria': {
+      // Tudo da montaria o jogador faz sozinho (Fidelidade sobe no fim da sessão, quando o mestre disser).
+      const campo = corpo.campo;
+      if (campo === 'fidelidade') {
+        const antes = f.montaria.fidelidade;
+        f.montaria.fidelidade = inteiro(corpo.valor, 0, FIDELIDADE.length - 1);
+        if (f.montaria.fidelidade !== antes)
+          await registrar(
+            c,
+            `A Fidelidade de ${f.montaria.nome || 'montaria'} (${f.nome}) ${f.montaria.fidelidade > antes ? 'subiu' : 'caiu'} para ${f.montaria.fidelidade}.`,
+            !pj,
+          );
+      } else if (campo === 'potencia' || campo === 'resistencia') {
+        f.montaria[campo] = inteiro(corpo.valor, 0, 9);
+        f.montaria.vida = Math.min(f.montaria.vida, maxVidaMontaria(f));
+      } else throw new ErroMesa('Campo inválido.');
+      break;
+    }
+
+    case 'habilidade': {
+      exigir('habilidades');
+      const classe = classePorId(f.classe);
+      const h = classe?.habilidades.find((x) => x.id === corpo.id);
+      if (!h) throw new ErroMesa('Habilidade inválida.');
+      if (corpo.marcar === true) {
+        const bloqueio = bloqueioHabilidade(f, h);
+        // O mestre passa por cima de nível, requisito e vagas; só não repete além do que a ficha permite.
+        if (bloqueio && (!mestre || vezesDa(f, h) >= h.vezes)) throw new ErroMesa(bloqueio);
+        f.aprendidos.push(h.id);
+        sincronizarRecursos(f);
+        await registrar(c, `${f.nome} aprendeu a Habilidade ${h.nome}.`, !pj);
+      } else {
+        const i = f.aprendidos.lastIndexOf(h.id);
+        if (i < 0) throw new ErroMesa(h.inicial ? 'Essa Habilidade vem com a classe.' : 'Essa Habilidade não está marcada.');
+        f.aprendidos.splice(i, 1);
+        if (!f.aprendidos.includes(h.id)) f.recursos = f.recursos.filter((r) => r.id !== h.id);
+        await registrar(c, `${f.nome} desmarcou a Habilidade ${h.nome}.`, !pj);
+      }
+      break;
+    }
+
+    case 'pericia': {
+      // Jogador treina uma Perícia nova ou vira Mestre nela; tirar fica com o mestre.
+      exigir('evoluir');
+      const nome = TODAS_PERICIAS.find((x) => x === corpo.nome);
+      if (!nome) throw new ErroMesa('Perícia inválida.');
+      const atual = f.pericias.find((x) => x.nome === nome);
+      if (!atual) {
+        f.pericias.push({ nome, mestre: false });
+        await registrar(c, `${f.nome} treinou a Perícia ${nome}.`, !pj);
+      } else if (!atual.mestre) {
+        if (f.nivel < 5) throw new ErroMesa('Virar Mestre numa Perícia exige nível 5.');
+        atual.mestre = true;
+        await registrar(c, `${f.nome} virou Mestre em ${nome}.`, !pj);
+      } else throw new ErroMesa('Você já é Mestre nessa Perícia.');
       break;
     }
 
@@ -434,14 +531,7 @@ async function acaoNaFicha(c: PoolClient, sessao: Sessao, tipo: string, corpo: C
         f.antecedentes[a.id] += 1;
         ganhos.push(`+1 em ${a.nome}`);
       }
-      const opcoes = movimentosDisponiveis(f);
-      if (opcoes.length > 0) {
-        const escolha = opcoes.find((m) => m.id === corpo.movimento);
-        if (!escolha) throw new ErroMesa('Escolha uma Habilidade disponível para o seu nível.');
-        f.aprendidos.push(escolha.id);
-        sincronizarRecursos(f);
-        ganhos.push(`aprendeu ${escolha.nome}`);
-      }
+      ganhos.push('1 Habilidade nova para marcar');
       await registrar(
         c,
         `${f.nome} gastou ${custo} XP e chegou ao nível ${novo}${ganhos.length ? `: ${ganhos.join(', ')}` : ''}.`,
@@ -488,17 +578,7 @@ async function acaoNaFicha(c: PoolClient, sessao: Sessao, tipo: string, corpo: C
       } else if (campo === 'vidaExtra') f.vidaExtra = inteiro(v, 0, 40);
       else if (campo === 'segredo')
         await c.query('UPDATE wwe_fichas SET segredo = $1 WHERE id = $2', [texto(v, 8000), id]);
-      else if (campo === 'movimento') {
-        // Liga/desliga um movimento da classe fora do caminho normal de XP.
-        const classe = classePorId(f.classe);
-        const m = [...(classe?.evolucao ?? []), ...(classe?.avancados ?? [])].find((x) => x.id === v);
-        if (!m) throw new ErroMesa('Movimento inválido.');
-        f.aprendidos = f.aprendidos.includes(m.id)
-          ? f.aprendidos.filter((x) => x !== m.id)
-          : [...f.aprendidos, m.id];
-        if (f.aprendidos.includes(m.id)) sincronizarRecursos(f);
-        else f.recursos = f.recursos.filter((r) => r.id !== m.id);
-      } else throw new ErroMesa('Campo inválido.');
+      else throw new ErroMesa('Campo inválido.');
       // Baixar um atributo encolhe os círculos: o que estava riscado não pode passar do novo máximo.
       f.vida = Math.min(f.vida, maxVida(f));
       f.montaria.vida = Math.min(f.montaria.vida, maxVidaMontaria(f));
@@ -536,6 +616,21 @@ async function acaoDaMesa(c: PoolClient, tipo: string, corpo: Corpo): Promise<st
     case 'excluirNpc':
       await c.query(`DELETE FROM wwe_fichas WHERE id = $1 AND tipo = 'npc'`, [String(corpo.fichaId ?? '')]);
       return null;
+    case 'mapa': {
+      const imagem = texto(corpo.imagem ?? '', 3_000_000);
+      if (!imagem) {
+        await c.query('DELETE FROM wwe_mapa WHERE id = 1');
+        return null;
+      }
+      if (!/^data:image\/(webp|jpeg|png);base64,[A-Za-z0-9+/=]+$/.test(imagem))
+        throw new ErroMesa('Envie o mapa como imagem (JPG, PNG ou WebP).');
+      await c.query(
+        `INSERT INTO wwe_mapa (id, imagem) VALUES (1, $1)
+         ON CONFLICT (id) DO UPDATE SET imagem = EXCLUDED.imagem, versao = wwe_mapa.versao + 1`,
+        [imagem],
+      );
+      return null;
+    }
     case 'gerarSenha': {
       // Sem letras/números que se confundem (0/O, 1/l): a senha costuma ser ditada na mesa.
       const abc = 'abcdefghjkmnpqrstuvwxyz23456789';
@@ -551,11 +646,70 @@ async function acaoDaMesa(c: PoolClient, tipo: string, corpo: Corpo): Promise<st
   throw new ErroMesa('Ação desconhecida.');
 }
 
-const ACOES_DA_MESA = new Set(['permissao', 'criarNpc', 'excluirNpc', 'gerarSenha']);
+const ACOES_DA_MESA = new Set(['permissao', 'criarNpc', 'excluirNpc', 'gerarSenha', 'mapa']);
+const ACOES_DO_DIARIO = new Set(['diarioSalvar', 'diarioExcluir']);
+
+/** Diário do grupo: todo mundo escreve; editar e apagar, só quem escreveu e o mestre. */
+async function acaoNoDiario(c: PoolClient, sessao: Sessao, tipo: string, corpo: Corpo) {
+  const mestre = sessao.papel === 'mestre';
+  const autorId = sessao.papel === 'jogador' ? sessao.fichaId : null;
+  const id = corpo.id == null ? null : inteiro(corpo.id, 1, Number.MAX_SAFE_INTEGER);
+  if (id !== null) {
+    const { rows } = await c.query('SELECT autor_id FROM wwe_diario WHERE id = $1 FOR UPDATE', [id]);
+    if (!rows[0]) throw new ErroMesa('Entrada não encontrada.', 404);
+    if (!mestre && rows[0].autor_id !== autorId) throw new ErroMesa('Só quem escreveu (ou o mestre) mexe nesta entrada.', 403);
+  }
+  if (tipo === 'diarioExcluir') {
+    if (id === null) throw new ErroMesa('Entrada não encontrada.', 404);
+    await c.query('DELETE FROM wwe_diario WHERE id = $1', [id]);
+    return;
+  }
+  const titulo = texto(corpo.titulo ?? '', 120).trim();
+  const corpoTexto = texto(corpo.texto ?? '', 8000).trim();
+  if (!titulo && !corpoTexto) throw new ErroMesa('Escreva alguma coisa antes de salvar.');
+  const dia = /^\d{4}-\d{2}-\d{2}$/.test(String(corpo.dia)) ? String(corpo.dia) : null;
+  const npcs = [
+    ...new Set(
+      (Array.isArray(corpo.npcs) ? corpo.npcs : [])
+        .map((n) => texto(n, 60).trim())
+        .filter(Boolean),
+    ),
+  ].slice(0, 20);
+  let local: { nome: string; x: number | null; y: number | null } | null = null;
+  if (corpo.local && typeof corpo.local === 'object') {
+    const l = objeto(corpo.local);
+    const nome = texto(l.nome ?? '', 80).trim();
+    const xy = (v: unknown) => (v == null || v === '' ? null : Math.round(inteiro(Number(v) * 10, 0, 1000)) / 10);
+    const x = xy(l.x);
+    const y = xy(l.y);
+    if (nome || (x !== null && y !== null)) local = { nome, x: y === null ? null : x, y: x === null ? null : y };
+  }
+  if (id === null) {
+    let autor = 'Mestre';
+    if (autorId) {
+      const { rows } = await c.query<LinhaFicha>('SELECT dados FROM wwe_fichas WHERE id = $1', [autorId]);
+      autor = rows[0]?.dados.nome ?? autorId;
+    }
+    await c.query(
+      `INSERT INTO wwe_diario (dia, titulo, texto, npcs, local, autor, autor_id)
+       VALUES (COALESCE($1::date, CURRENT_DATE), $2, $3, $4, $5, $6, $7)`,
+      [dia, titulo, corpoTexto, JSON.stringify(npcs), local && JSON.stringify(local), autor, autorId],
+    );
+  } else {
+    await c.query(
+      `UPDATE wwe_diario SET dia = COALESCE($1::date, dia), titulo = $2, texto = $3, npcs = $4, local = $5 WHERE id = $6`,
+      [dia, titulo, corpoTexto, JSON.stringify(npcs), local && JSON.stringify(local), id],
+    );
+  }
+}
 
 export async function executarAcao(sessao: Sessao, corpo: Corpo) {
   const tipo = String(corpo.tipo ?? '');
   return transacao(async (c) => {
+    if (ACOES_DO_DIARIO.has(tipo)) {
+      await acaoNoDiario(c, sessao, tipo, corpo);
+      return { senha: null };
+    }
     if (ACOES_DA_MESA.has(tipo)) {
       if (sessao.papel !== 'mestre') throw new ErroMesa('Só o mestre pode fazer isso.', 403);
       return { senha: await acaoDaMesa(c, tipo, corpo) };

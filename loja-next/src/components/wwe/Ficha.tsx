@@ -1,7 +1,7 @@
 'use client';
 
 import { useState } from 'react';
-import { classePorId } from '@/lib/wwe/classes';
+import { classePorId, type Habilidade } from '@/lib/wwe/classes';
 import {
   ANTECEDENTES,
   ATRIBUTOS,
@@ -15,7 +15,9 @@ import {
   maxMovimentos,
   maxVida,
   maxVidaMontaria,
-  movimentosDaFicha,
+  bloqueioHabilidade,
+  vagasHabilidade,
+  vezesDa,
   semAcento,
   type Arma,
   type Contato,
@@ -44,10 +46,10 @@ export function Ficha({
   const agir: Agir = (tipo, dados) => agirMesa(tipo, { ...dados, fichaId: f.id });
   const editar = (campo: string, valor: unknown) => agir('editar', { campo, valor });
   const escrever = (campo: string) => (valor: string) => agir('escrever', { campo, valor });
-  const marcar = (campo: string) =>
-    pode('condicoes') ? (valor: number) => void agir('marcar', { campo, valor }) : undefined;
-
-  const podeEscrever = pode('inventario');
+  // Vida, Dor, usos, XP, montaria e anotações o jogador marca sozinho; o resto o mestre libera.
+  const marcar = (campo: string) => (valor: number) => void agir('marcar', { campo, valor });
+  const podeEscrever = true;
+  const podeInventario = pode('inventario');
   const classe = classePorId(f.classe);
   const vidaCheia = f.vida >= maxVida(f);
 
@@ -145,7 +147,12 @@ export function Ficha({
         </Quadro>
       </div>
 
-      <Pericias ficha={f} mestre={mestre} alternar={(nome) => void editar('pericia', nome)} />
+      <Pericias
+        ficha={f}
+        mestre={mestre}
+        treinar={pode('evoluir')}
+        alternar={(nome) => void (mestre ? editar('pericia', nome) : agir('pericia', { nome }))}
+      />
 
       <Quadro titulo="Combate">
         <div className={s.numeros}>
@@ -223,34 +230,17 @@ export function Ficha({
                 icone="fa-star"
                 marcados={r.usado}
                 max={r.max}
-                mudar={pode('condicoes') ? (valor) => void agir('recurso', { id: r.id, valor }) : undefined}
+                mudar={(valor) => void agir('recurso', { id: r.id, valor })}
                 pequenos
               />
             </div>
           ))}
-          <div className={s.movimentos}>
-            {movimentosDaFicha(f).map((m) => (
-              <div key={m.id}>
-                <Titulo nivel="h3" className={s.movimentoNome}>
-                  {m.nome}
-                </Titulo>
-                <p>
-                  <TextoLivro>{m.texto}</TextoLivro>
-                </p>
-              </div>
-            ))}
-          </div>
-          {(podeEscrever || f.habilidades) && (
-            <Texto
-              rotulo="Outras habilidades"
-              mostrarRotulo
-              area
-              valor={f.habilidades}
-              salvar={escrever('habilidades')}
-              disabled={!podeEscrever}
-              maxLength={4000}
-            />
-          )}
+          <Habilidades
+            ficha={f}
+            mestre={mestre}
+            pode={mestre || pode('habilidades')}
+            marcar={(id, marcar) => void agir('habilidade', { id, marcar })}
+          />
         </div>
       </Quadro>
 
@@ -263,7 +253,7 @@ export function Ficha({
             { campo: 'espaco', nome: 'Espaço', max: 10 },
           ]}
           nova={{ nome: '', espaco: '1' }}
-          salvar={podeEscrever ? (valor) => agir('itens', { valor }) : undefined}
+          salvar={podeInventario ? (valor) => agir('itens', { valor }) : undefined}
         />
         <Tabela<Arma>
           titulo="Armas"
@@ -274,7 +264,7 @@ export function Ficha({
             { campo: 'dano', nome: 'Dano', max: 40 },
           ]}
           nova={{ nome: '', espaco: '1', dano: '' }}
-          salvar={podeEscrever ? (valor) => agir('armas', { valor }) : undefined}
+          salvar={podeInventario ? (valor) => agir('armas', { valor }) : undefined}
         />
       </div>
 
@@ -297,16 +287,12 @@ export function Ficha({
                     <Titulo nivel="h3" className={s.numeroNome}>
                       {nome}
                     </Titulo>
-                    {mestre ? (
-                      <Passo
-                        rotulo={nome}
-                        valor={f.montaria[campo]}
-                        max={9}
-                        mudar={(v) => void editar(campo, v)}
-                      />
-                    ) : (
-                      <span className={s.numeroValor}>{f.montaria[campo]}</span>
-                    )}
+                    <Passo
+                      rotulo={nome}
+                      valor={f.montaria[campo]}
+                      max={9}
+                      mudar={(v) => void agir('montaria', { campo, valor: v })}
+                    />
                   </div>
                 );
               })}
@@ -339,8 +325,7 @@ export function Ficha({
                 type="button"
                 className={cx(s.fidelidadeLinha, i === f.montaria.fidelidade && s.fidelidadeAtual)}
                 aria-pressed={i === f.montaria.fidelidade}
-                disabled={!mestre}
-                onClick={() => void editar('fidelidade', i)}
+                onClick={() => void agir('montaria', { campo: 'fidelidade', valor: i })}
               >
                 <span className={s.fidelidadeNum}>{i}</span>
                 {texto}
@@ -350,12 +335,12 @@ export function Ficha({
         </Quadro>
       </div>
 
-      <Dinheiro ficha={f} pode={podeEscrever} agir={agir} />
+      <Dinheiro ficha={f} pode={mestre || pode('dinheiro')} agir={agir} />
 
       <Contatos
         contatos={f.contatos}
         mestre={mestre}
-        salvar={podeEscrever ? (valor) => agir('contatos', { valor }) : undefined}
+        salvar={podeInventario ? (valor) => agir('contatos', { valor }) : undefined}
       />
 
       <Quadro titulo="Anotações">
@@ -441,10 +426,12 @@ function Tabela<T extends Record<string, string>>({
 function Pericias({
   ficha: f,
   mestre,
+  treinar,
   alternar,
 }: {
   ficha: FichaCompleta;
   mestre: boolean;
+  treinar: boolean;
   alternar: (nome: string) => void;
 }) {
   const estado = (nome: string) => f.pericias.find((p) => p.nome === nome);
@@ -455,7 +442,13 @@ function Pericias({
           Perícia que se aplica ao teste soma +1 por cima do Antecedente (só uma por teste). Mestre ★: +1 e uma
           Vantagem grátis por sessão.
         </p>
-        {mestre ? (
+        {treinar && !mestre && (
+          <p className={s.apoio}>
+            O mestre liberou o treino: toque numa Perícia para treiná-la, ou numa que você já tem para virar Mestre (nível
+            5+). Treinar leva 4 semanas, um professor e $50.
+          </p>
+        )}
+        {mestre || treinar ? (
           PERICIAS.map((g) => (
             <div key={g.grupo}>
               <span className={s.rotulo}>{g.grupo}</span>
@@ -468,7 +461,8 @@ function Pericias({
                       type="button"
                       className={s.pericia}
                       aria-pressed={!!p}
-                      title="Clique para marcar: treinada, Mestre ★, nenhuma"
+                      title={mestre ? 'Clique para marcar: treinada, Mestre ★, nenhuma' : 'Treinar ou virar Mestre'}
+                      disabled={!mestre && !!p?.mestre}
                       onClick={() => alternar(nome)}
                     >
                       {nome}
@@ -646,5 +640,95 @@ function Contatos({
         )}
       </div>
     </Quadro>
+  );
+}
+
+/**
+ * Todas as Habilidades da ficha da classe. As que o personagem tem ficam em cima;
+ * as outras aparecem com uma caixa para marcar (quando o mestre libera).
+ */
+function Habilidades({
+  ficha: f,
+  mestre,
+  pode,
+  marcar,
+}: {
+  ficha: FichaCompleta;
+  mestre: boolean;
+  pode: boolean;
+  marcar: (id: string, marcar: boolean) => void;
+}) {
+  const classe = classePorId(f.classe);
+  if (!classe) return <p className={s.apoio}>Sem classe, sem Habilidades da ficha.</p>;
+  const tem = classe.habilidades.filter((h) => vezesDa(f, h) > 0);
+  const outras = classe.habilidades.filter((h) => vezesDa(f, h) < h.vezes);
+  const vagas = vagasHabilidade(f);
+  const cabecalho = (h: Habilidade) => (
+    <span className={s.apoio}>
+      {h.grau}
+      {h.nivel > 1 && ` · nível ${h.nivel}+`} · Custo: {h.custo}
+      {h.requisito && ` · Exige ${h.requisito}`}
+    </span>
+  );
+  return (
+    <>
+      <div className={s.movimentos}>
+        {tem.map((h) => {
+          const vezes = vezesDa(f, h);
+          return (
+            <div key={h.id}>
+              <Titulo nivel="h3" className={s.movimentoNome}>
+                {vezes > 1 ? `${h.nome} x${vezes}` : h.nome}
+              </Titulo>
+              {cabecalho(h)}
+              <p style={{ whiteSpace: 'pre-line' }}>
+                <TextoLivro>{h.texto}</TextoLivro>
+              </p>
+              {pode && !h.inicial && (
+                <button type="button" className={s.ligacao} onClick={() => marcar(h.id, false)}>
+                  Desmarcar
+                </button>
+              )}
+            </div>
+          );
+        })}
+      </div>
+      <details className={s.outrasHabilidades} open>
+        <summary className={s.ligacao}>
+          Todas as Habilidades de {classe.nome} ({outras.length} para marcar
+          {pode && !mestre ? `, ${Math.max(0, vagas)} vaga${vagas === 1 ? '' : 's'} agora` : ''})
+        </summary>
+        <p className={s.apoio}>
+          {pode
+            ? 'Marque a caixa: a Habilidade sobe para as que você tem. No total você marca nível + 1 (a da Origem, mais 1 no começo e 1 por nível).'
+            : 'Para marcar Habilidades novas, peça ao mestre para liberar.'}
+        </p>
+        <div className={s.pilha}>
+          {outras.map((h) => {
+            const bloqueio = bloqueioHabilidade(f, h);
+            const travada = !pode || (!mestre && !!bloqueio);
+            return (
+              <label key={h.id} className={cx(s.habilidade, travada && s.habilidadeTravada)}>
+                <input
+                  type="checkbox"
+                  checked={false}
+                  disabled={travada}
+                  onChange={() => marcar(h.id, true)}
+                />
+                <span>
+                  <strong>{h.nome}</strong>
+                  <br />
+                  {cabecalho(h)}
+                  {pode && bloqueio && <span className={s.erro}> {bloqueio}</span>}
+                  <span className={s.habilidadeTexto}>
+                    <TextoLivro>{h.texto}</TextoLivro>
+                  </span>
+                </span>
+              </label>
+            );
+          })}
+        </div>
+      </details>
+    </>
   );
 }

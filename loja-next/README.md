@@ -63,6 +63,12 @@ scripts/
 - Regras seguem o livro revisado (`WWE/revisado/livro_de_regras_2d6.md`): subir de nível custa 10 × nível
   e zera o XP; o nível dá os bônus da seção 8 (Vida, Atributo ou Antecedente) e 1 Habilidade.
 - Dinheiro, itens, armas, contatos, Perícias e níveis entram sozinhos no Diário da Mesa.
+- Habilidades: `src/lib/wwe/classes.ts` é gerado das fichas revisadas (`WWE/revisado/fichas/ficha_*.md`).
+  O jogador marca nível + 1 Habilidades, respeitando nível e requisitos.
+- O mestre libera, na aba Acessos: dinheiro, Habilidades, armas/itens/contatos e Perícias/Atributos/Antecedentes.
+  XP, Esperança, Vida, Dor e montaria o jogador marca sozinho.
+- Diário do grupo (`wwe_diario`): entradas por dia, com NPCs e local; o mapa fica em `wwe_mapa` e sai por
+  `/api/wwe/mapa?v=versão`.
 
 ## Rodando
 

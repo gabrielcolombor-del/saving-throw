@@ -816,3 +816,113 @@ button.pericia {
     grid-template-columns: minmax(0, 1fr) minmax(0, 1.4fr) minmax(0, 1.4fr) auto 2rem;
   }
 }
+
+.outrasHabilidades {
+  margin-top: 1.2rem;
+  display: grid;
+  gap: 0.8rem;
+}
+.outrasHabilidades[open] > summary {
+  margin-bottom: 0.6rem;
+}
+.habilidade {
+  display: grid;
+  grid-template-columns: auto minmax(0, 1fr);
+  gap: 0.75rem;
+  padding: 0.75rem 0.85rem;
+  border: 1.5px solid var(--linha);
+  border-radius: 4px;
+  cursor: pointer;
+}
+.habilidade input {
+  width: 1.3rem;
+  height: 1.3rem;
+  margin-top: 0.15rem;
+  accent-color: var(--sangue);
+}
+.habilidadeTravada {
+  cursor: default;
+  opacity: 0.72;
+}
+.habilidadeTexto {
+  display: block;
+  margin-top: 0.35rem;
+  white-space: pre-line;
+}
+
+/* ---------- Diário do grupo ---------- */
+
+.mapa {
+  position: relative;
+  border: 1.5px solid var(--linha);
+  border-radius: 4px;
+  overflow: hidden;
+  line-height: 0;
+}
+.mapa img {
+  display: block;
+  width: 100%;
+  height: auto;
+  user-select: none;
+}
+.mapaMarcando {
+  cursor: crosshair;
+  outline: 3px solid var(--sangue);
+  outline-offset: 2px;
+}
+.pino {
+  position: absolute;
+  width: 1.5rem;
+  height: 1.5rem;
+  margin: -1.5rem 0 0 -0.75rem;
+  padding: 0;
+  border: 2px solid #fff;
+  border-radius: 50% 50% 50% 0;
+  transform: rotate(-45deg);
+  background: var(--sangue);
+  box-shadow: 0 1px 4px rgb(0 0 0 / 0.45);
+  cursor: pointer;
+}
+.pinoAtivo {
+  background: #e0a030;
+  z-index: 1;
+}
+.pinoNovo {
+  background: #2f6f4e;
+  pointer-events: none;
+  z-index: 2;
+}
+.filtrosDiario {
+  display: grid;
+  gap: 0.8rem;
+}
+@media (min-width: 46rem) {
+  .filtrosDiario {
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+  }
+  .campoLargo {
+    grid-column: span 2;
+  }
+}
+.paginaDiario {
+  display: grid;
+  gap: 0.9rem;
+}
+.diaDiario {
+  font-size: 1.35rem;
+  padding-bottom: 0.35rem;
+  border-bottom: 2px solid var(--sangue);
+}
+.diaDiario::first-letter {
+  text-transform: uppercase;
+}
+.entradaDiario {
+  padding: 1rem 1.15rem;
+  border-left: 3px solid var(--sangue);
+  background: rgb(255 255 255 / 0.45);
+  border-radius: 0 4px 4px 0;
+}
+.textoDiario {
+  margin: 0.5rem 0;
+  white-space: pre-line;
+}

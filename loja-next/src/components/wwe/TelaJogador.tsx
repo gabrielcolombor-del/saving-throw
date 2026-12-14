@@ -10,20 +10,21 @@ import {
   bonusDoNivel,
   custoNivel,
   descreverBonus,
-  movimentosDisponiveis,
   pontosRestantes,
   type Distribuicao,
   type EstadoJogador,
   type FichaCompleta,
   type PermissaoId,
 } from '@/lib/wwe/regras';
+import { DiarioGrupo } from './DiarioGrupo';
 import { Ficha } from './Ficha';
-import { Passo, Quadro, Registros, TextoLivro, Titulo, cx, type Agir } from './ui';
+import { Passo, Quadro, Registros, Titulo, cx, type Agir } from './ui';
 import s from './wwe.module.css';
 
 export function TelaJogador({ estado, agir, sair }: { estado: EstadoJogador; agir: Agir; sair?: () => void }) {
   const { ficha, permissoes, registros } = estado;
   const pode = (p: PermissaoId) => permissoes[p];
+  const [aba, setAba] = useState<'ficha' | 'diario'>('ficha');
 
   return (
     <>
@@ -31,6 +32,27 @@ export function TelaJogador({ estado, agir, sair }: { estado: EstadoJogador; agi
         <Titulo nivel="p" className={s.marca}>
           WWE
         </Titulo>
+        <nav className={s.topoAbas} aria-label="Telas do jogador">
+          {(
+            [
+              ['ficha', 'Ficha'],
+              ['diario', 'Diário do grupo'],
+            ] as const
+          ).map(([id, nome]) => (
+            <button
+              key={id}
+              type="button"
+              className={s.aba}
+              aria-current={aba === id ? 'page' : undefined}
+              onClick={() => {
+                setAba(id);
+                window.scrollTo({ top: 0 });
+              }}
+            >
+              {nome}
+            </button>
+          ))}
+        </nav>
         <div className={s.topoFim}>
           {sair && (
             <button type="button" className={cx(s.botao, s.botaoClaro)} onClick={sair}>
@@ -41,12 +63,25 @@ export function TelaJogador({ estado, agir, sair }: { estado: EstadoJogador; agi
       </div>
       <div className={s.corpo}>
         <div className={s.principal}>
-          {ficha.criacao && <Criacao ficha={ficha} agir={agir} />}
-          <Ficha ficha={ficha} agir={agir} pode={pode} />
+          {aba === 'diario' ? (
+            <DiarioGrupo
+              diario={estado.diario}
+              mapaVersao={estado.mapaVersao}
+              agir={agir}
+              mestre={false}
+              meuId={ficha.id}
+              inerte={!sair}
+            />
+          ) : (
+            <>
+              {ficha.criacao && <Criacao ficha={ficha} agir={agir} />}
+              <Ficha ficha={ficha} agir={agir} pode={pode} />
+            </>
+          )}
         </div>
         <aside className={s.lateral}>
-          <Pontos ficha={ficha} agir={agir} pode={pode('pontos')} />
-          <Evolucao ficha={ficha} agir={agir} pode={pode('evoluir')} anotarXp={pode('pontos')} />
+          <Pontos ficha={ficha} agir={agir} pode />
+          <Evolucao ficha={ficha} agir={agir} pode={pode('evoluir')} anotarXp />
           <Registros registros={registros} />
         </aside>
       </div>
@@ -194,15 +229,12 @@ function Evolucao({
   pode: boolean;
   anotarXp: boolean;
 }) {
-  const [escolha, setEscolha] = useState('');
   const [atributo, setAtributo] = useState('');
   const [antecedente, setAntecedente] = useState('');
   const custo = custoNivel(ficha.nivel);
   const liberado = pode && !ficha.criacao && ficha.xp >= custo;
-  const opcoes = movimentosDisponiveis(ficha);
   const bonus = bonusDoNivel(ficha.nivel + 1);
   const completo =
-    (opcoes.length === 0 || opcoes.some((m) => m.id === escolha)) &&
     (!bonus.atributo || !!atributo) &&
     (!bonus.antecedente || !!antecedente);
 
@@ -222,7 +254,7 @@ function Evolucao({
         {!liberado && (
           <p className={s.apoio}>
             {ficha.xp >= custo
-              ? 'XP suficiente. O mestre libera a evolução quando for a hora.'
+              ? 'XP suficiente. O mestre libera a subida de nível quando for a hora.'
               : `Faltam ${custo - ficha.xp} XP. Anote 1 XP a cada falha num teste e no fim da sessão.`}
           </p>
         )}
@@ -254,28 +286,12 @@ function Evolucao({
                 </select>
               </label>
             )}
-            {opcoes.length > 0 && <p>Escolha a Habilidade que você aprende:</p>}
-            {opcoes.map((m) => (
-              <button
-                key={m.id}
-                type="button"
-                className={s.opcao}
-                aria-pressed={escolha === m.id}
-                onClick={() => setEscolha(m.id)}
-              >
-                <strong>{m.nome}</strong>
-                <span className={s.apoio}>
-                  <TextoLivro>{m.texto}</TextoLivro>
-                </span>
-              </button>
-            ))}
             <button
               type="button"
               className={cx(s.botao, s.botaoLargo)}
               disabled={!completo}
               onClick={async () => {
-                if (await agir('evoluir', { movimento: escolha, atributo, antecedente })) {
-                  setEscolha('');
+                if (await agir('evoluir', { atributo, antecedente })) {
                   setAtributo('');
                   setAntecedente('');
                 }

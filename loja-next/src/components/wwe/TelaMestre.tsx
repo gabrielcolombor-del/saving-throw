@@ -11,12 +11,13 @@ import {
   type EstadoMestre,
   type FichaCompleta,
 } from '@/lib/wwe/regras';
+import { DiarioGrupo } from './DiarioGrupo';
 import { Ficha } from './Ficha';
 import { TelaJogador } from './TelaJogador';
-import { Circulos, Passo, Quadro, Registros, Texto, TextoLivro, Titulo, cx, type Agir } from './ui';
+import { Circulos, Passo, Quadro, Registros, Texto, Titulo, cx, type Agir } from './ui';
 import s from './wwe.module.css';
 
-type Aba = 'mesa' | 'acessos';
+type Aba = 'mesa' | 'diario' | 'acessos';
 
 /*
  * Tela do mestre: acompanha as fichas de jogadores e NPCs. Dados, testes, iniciativa e Medo
@@ -62,6 +63,7 @@ export function TelaMestre({
           {(
             [
               ['mesa', 'Fichas'],
+              ['diario', 'Diário do grupo'],
               ['acessos', 'Acessos'],
             ] as const
           ).map(([id, nome]) => (
@@ -88,6 +90,9 @@ export function TelaMestre({
 
       <div className={s.corpo}>
         <div className={s.principal}>
+          {aba === 'diario' && (
+            <DiarioGrupo diario={estado.diario} mapaVersao={estado.mapaVersao} agir={agir} mestre meuId={null} />
+          )}
           {aba === 'acessos' && <Acessos estado={estado} agir={agir} senhas={senhas} ver={ver} />}
           {aba === 'mesa' && aberta && (
             <FichaDoMestre key={aberta.id} ficha={aberta} agir={agir} voltar={() => abrir(null)} />
@@ -131,6 +136,8 @@ function VisaoDoJogador({ ficha, estado, voltar }: { ficha: FichaCompleta; estad
     ficha: daFicha,
     permissoes: estado.permissoes,
     registros: estado.registros.filter((r) => !r.secreto),
+    diario: estado.diario,
+    mapaVersao: estado.mapaVersao,
   };
   return (
     <>
@@ -239,7 +246,6 @@ function NovoNpc({ agir }: { agir: Agir }) {
 function FichaDoMestre({ ficha: f, agir, voltar }: { ficha: FichaCompleta; agir: Agir; voltar: () => void }) {
   const [confirmando, setConfirmando] = useState(false);
   const editar = (campo: string, valor: unknown) => agir('editar', { fichaId: f.id, campo, valor });
-  const classe = classePorId(f.classe);
 
   return (
     <>
@@ -309,30 +315,6 @@ function FichaDoMestre({ ficha: f, agir, voltar }: { ficha: FichaCompleta; agir:
                 <span className={s.apoio}>Desliga sozinho quando a ficha é concluída.</span>
               </span>
             </label>
-          )}
-          {classe && (
-            <details>
-              <summary className={s.ligacao}>Dar ou tirar movimentos de {classe.nome}</summary>
-              <div className={s.pilha} style={{ marginTop: '0.75rem' }}>
-                {[...classe.evolucao, ...classe.avancados].map((m) => (
-                  <button
-                    key={m.id}
-                    type="button"
-                    className={s.opcao}
-                    aria-pressed={f.aprendidos.includes(m.id)}
-                    onClick={() => void editar('movimento', m.id)}
-                  >
-                    <strong>
-                      {m.nome}
-                      {classe.avancados.includes(m) && ' (avançado)'}
-                    </strong>
-                    <span className={s.apoio}>
-                      <TextoLivro>{m.texto}</TextoLivro>
-                    </span>
-                  </button>
-                ))}
-              </div>
-            </details>
           )}
         </div>
       </Quadro>
