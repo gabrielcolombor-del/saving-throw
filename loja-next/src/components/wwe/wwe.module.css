@@ -1881,3 +1881,215 @@ button.pericia:active {
   transform: rotate(-2deg);
   opacity: 0.85;
 }
+
+/* ---------- Molduras ---------- */
+/* Cada quadro ganha uma moldura de Velho Oeste (ver molduraDe em ui.tsx). */
+
+.mesa {
+  --canto-te: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 40 40'%3E%3Cg transform=''%3E%3Cpath d='M2 2h30a3 3 0 0 1 0 6H8v24a3 3 0 0 1-6 0z' fill='%235a1216'/%3E%3Cpath d='M10 10h12q4 0 4 4t-4 4h-4v4q0 4-4 4t-4-4z' fill='none' stroke='%235a1216' stroke-width='1.6'/%3E%3Ccircle cx='5' cy='5' r='1.6' fill='%23ecd0bd'/%3E%3C/g%3E%3C/svg%3E");
+  --canto-td: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 40 40'%3E%3Cg transform='matrix(-1 0 0 1 40 0)'%3E%3Cpath d='M2 2h30a3 3 0 0 1 0 6H8v24a3 3 0 0 1-6 0z' fill='%235a1216'/%3E%3Cpath d='M10 10h12q4 0 4 4t-4 4h-4v4q0 4-4 4t-4-4z' fill='none' stroke='%235a1216' stroke-width='1.6'/%3E%3Ccircle cx='5' cy='5' r='1.6' fill='%23ecd0bd'/%3E%3C/g%3E%3C/svg%3E");
+  --canto-be: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 40 40'%3E%3Cg transform='matrix(1 0 0 -1 0 40)'%3E%3Cpath d='M2 2h30a3 3 0 0 1 0 6H8v24a3 3 0 0 1-6 0z' fill='%235a1216'/%3E%3Cpath d='M10 10h12q4 0 4 4t-4 4h-4v4q0 4-4 4t-4-4z' fill='none' stroke='%235a1216' stroke-width='1.6'/%3E%3Ccircle cx='5' cy='5' r='1.6' fill='%23ecd0bd'/%3E%3C/g%3E%3C/svg%3E");
+  --canto-bd: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 40 40'%3E%3Cg transform='matrix(-1 0 0 -1 40 40)'%3E%3Cpath d='M2 2h30a3 3 0 0 1 0 6H8v24a3 3 0 0 1-6 0z' fill='%235a1216'/%3E%3Cpath d='M10 10h12q4 0 4 4t-4 4h-4v4q0 4-4 4t-4-4z' fill='none' stroke='%235a1216' stroke-width='1.6'/%3E%3Ccircle cx='5' cy='5' r='1.6' fill='%23ecd0bd'/%3E%3C/g%3E%3C/svg%3E");
+}
+
+/* Corda trançada em volta, com o papel por dentro. */
+.molduraCorda::before {
+  mask: none;
+  border-radius: 12px;
+  background-color: var(--sangue);
+  background-image:
+    linear-gradient(180deg, rgb(255 255 255 / 0.12), transparent 30%, transparent 70%, rgb(0 0 0 / 0.25)),
+    repeating-linear-gradient(-55deg, #5a1216 0 3px, #9b3a30 3px 6px, #c9806c 6px 7.5px, #7a2420 7.5px 10px);
+  background-size: auto, auto;
+  box-shadow:
+    0 8px 18px -10px rgb(61 11 14 / 0.6),
+    inset 0 0 0 1px rgb(30 4 6 / 0.6);
+}
+.molduraCorda::after {
+  inset: 9px;
+  border-radius: 6px;
+  box-shadow:
+    0 0 0 1px rgb(30 4 6 / 0.5),
+    inset 0 2px 6px rgb(116 68 60 / 0.25);
+}
+.molduraCorda {
+  padding: 1.5rem 1.6rem 1.6rem;
+}
+
+/* Filete duplo com cantoneiras de metal nos quatro cantos. */
+.molduraCantoneira::before {
+  mask: none;
+  border-radius: 3px;
+  background: var(--sangue);
+  box-shadow: 0 6px 16px -10px rgb(61 11 14 / 0.55);
+}
+.molduraCantoneira::after {
+  inset: 2px;
+  border-radius: 2px;
+  outline: 1.5px solid rgb(90 18 22 / 0.55);
+  outline-offset: -6px;
+  background-image:
+    var(--canto-te),
+    var(--canto-td),
+    var(--canto-be),
+    var(--canto-bd),
+    var(--grao),
+    radial-gradient(ellipse at 50% 50%, transparent 55%, rgb(207 169 147 / 0.4));
+  background-position:
+    top 2px left 2px,
+    top 2px right 2px,
+    bottom 2px left 2px,
+    bottom 2px right 2px,
+    0 0,
+    0 0;
+  background-size:
+    2.4rem 2.4rem,
+    2.4rem 2.4rem,
+    2.4rem 2.4rem,
+    2.4rem 2.4rem,
+    240px,
+    auto;
+  background-repeat: no-repeat, no-repeat, no-repeat, no-repeat, repeat, no-repeat;
+}
+.molduraCantoneira {
+  padding: 1.7rem 1.9rem 1.8rem;
+}
+
+/* Bilhete de papel rasgado, preso com fita. */
+.molduraBilhete::before {
+  mask: none;
+  inset: 4px -2px -5px 4px;
+  background: rgb(61 11 14 / 0.2);
+  filter: blur(3px);
+}
+.molduraBilhete::before,
+.molduraBilhete::after {
+  clip-path: polygon(
+    0 0.8%, 5% 0, 11% 0.7%, 17% 0.1%, 24% 0.9%, 31% 0.2%, 38% 0.8%, 46% 0, 53% 0.7%, 61% 0.1%, 68% 0.9%,
+    76% 0.2%, 83% 0.8%, 90% 0, 96% 0.6%, 100% 0.1%, 99.4% 9%, 100% 19%, 99.3% 30%, 100% 41%, 99.5% 52%,
+    100% 63%, 99.3% 74%, 100% 85%, 99.6% 94%, 100% 99.6%, 94% 99.1%, 87% 100%, 80% 99.2%, 72% 100%,
+    64% 99.3%, 56% 100%, 48% 99.1%, 40% 100%, 32% 99.3%, 24% 100%, 16% 99.2%, 8% 100%, 0 99.4%, 0.6% 90%,
+    0 80%, 0.7% 69%, 0 58%, 0.5% 47%, 0 36%, 0.7% 25%, 0 14%
+  );
+}
+.molduraBilhete::after {
+  inset: 0;
+  background-color: #fbf0dc;
+  background-image:
+    linear-gradient(180deg, rgb(255 255 255 / 0.35), transparent 40%, rgb(116 68 60 / 0.15)),
+    var(--grao),
+    linear-gradient(transparent 0 1.9rem, rgb(207 169 147 / 0.18) 1.9rem 2rem),
+    radial-gradient(ellipse at 50% 50%, transparent 60%, rgb(207 169 147 / 0.45));
+  background-position:
+    0 0,
+    0 0,
+    0 0.6rem,
+    0 0;
+  background-size:
+    100% 100%,
+    240px,
+    100% 2rem,
+    auto;
+  background-repeat: no-repeat, repeat, repeat-y, no-repeat;
+}
+.molduraBilhete {
+  padding: 1.7rem 1.4rem 1.4rem;
+}
+/* Fita adesiva no alto, levemente torta. */
+.molduraBilhete > :first-child::before {
+  content: '';
+  position: absolute;
+  top: -0.35rem;
+  left: 50%;
+  width: 5.5rem;
+  height: 1.35rem;
+  translate: -50% 0;
+  rotate: -2.5deg;
+  background:
+    repeating-linear-gradient(90deg, rgb(255 255 255 / 0.18) 0 2px, transparent 2px 6px),
+    rgb(214 176 156 / 0.78);
+  box-shadow: 0 1px 2px rgb(61 11 14 / 0.25);
+  clip-path: polygon(3% 0, 97% 4%, 100% 50%, 96% 100%, 2% 96%, 0 50%);
+  pointer-events: none;
+}
+
+/* Ingresso de teatro: bordas laterais picotadas. */
+.molduraIngresso::before,
+.molduraIngresso::after {
+  mask:
+    radial-gradient(circle 7px at 0 50%, #0000 98%, #000) 0 0 / 51% 22px repeat-y,
+    radial-gradient(circle 7px at 100% 50%, #0000 98%, #000) 100% 0 / 51% 22px repeat-y;
+}
+.molduraIngresso::before {
+  border-radius: 6px;
+  box-shadow: 0 6px 14px -10px rgb(61 11 14 / 0.55);
+}
+.molduraIngresso::after {
+  inset: 3px;
+  border-radius: 4px;
+  mask:
+    radial-gradient(circle 8.5px at 0 50%, #0000 98%, #000) 0 -3px / 51% 22px repeat-y,
+    radial-gradient(circle 8.5px at 100% 50%, #0000 98%, #000) 100% -3px / 51% 22px repeat-y;
+  background-image:
+    linear-gradient(90deg, transparent 1.3rem, rgb(90 18 22 / 0.35) 1.3rem calc(1.3rem + 1.5px), transparent 0),
+    var(--grao),
+    radial-gradient(ellipse at 50% 50%, transparent 55%, rgb(207 169 147 / 0.4));
+  background-size: auto, 240px, auto;
+}
+.molduraIngresso {
+  padding: 1.25rem 1.6rem 1.35rem 2.2rem;
+}
+
+/* Couro costurado com rebites (quadros escuros). */
+.molduraCouro::before {
+  mask: none;
+  border-radius: 12px;
+  background-image:
+    radial-gradient(circle at 12px 12px, #f2d9c2 0 2px, #a5715e 2.5px 4px, rgb(30 4 6 / 0.5) 4.5px 5.5px, transparent 6px),
+    radial-gradient(circle at calc(100% - 12px) 12px, #f2d9c2 0 2px, #a5715e 2.5px 4px, rgb(30 4 6 / 0.5) 4.5px 5.5px, transparent 6px),
+    radial-gradient(circle at 12px calc(100% - 12px), #f2d9c2 0 2px, #a5715e 2.5px 4px, rgb(30 4 6 / 0.5) 4.5px 5.5px, transparent 6px),
+    radial-gradient(circle at calc(100% - 12px) calc(100% - 12px), #f2d9c2 0 2px, #a5715e 2.5px 4px, rgb(30 4 6 / 0.5) 4.5px 5.5px, transparent 6px),
+    var(--grao-claro),
+    radial-gradient(ellipse at 30% 0, rgb(143 31 34 / 0.75), transparent 70%),
+    linear-gradient(160deg, transparent 40%, rgb(30 4 6 / 0.35));
+  background-size: auto, auto, auto, auto, 240px, auto, auto;
+  box-shadow:
+    0 10px 22px -12px rgb(30 4 6 / 0.75),
+    inset 0 1px 0 rgb(255 255 255 / 0.12),
+    inset 0 -2px 6px rgb(30 4 6 / 0.4);
+}
+.molduraCouro::after {
+  content: '';
+  position: absolute;
+  inset: 8px 22px;
+  z-index: -1;
+  border-top: 1.5px dashed rgb(236 208 189 / 0.5);
+  border-bottom: 1.5px dashed rgb(236 208 189 / 0.5);
+  pointer-events: none;
+}
+.molduraCouro {
+  padding: 1.4rem 1.45rem 1.5rem;
+}
+
+/* Placa de madeira escura com filete e pregos de cabeça chata. */
+.molduraPlaca::before {
+  mask: none;
+  border-radius: 4px;
+  background-image:
+    radial-gradient(circle at 14px 14px, #e9cfb6 0 1.5px, #8f5a49 2px 3.5px, transparent 4px),
+    radial-gradient(circle at calc(100% - 14px) 14px, #e9cfb6 0 1.5px, #8f5a49 2px 3.5px, transparent 4px),
+    radial-gradient(circle at 14px calc(100% - 14px), #e9cfb6 0 1.5px, #8f5a49 2px 3.5px, transparent 4px),
+    radial-gradient(circle at calc(100% - 14px) calc(100% - 14px), #e9cfb6 0 1.5px, #8f5a49 2px 3.5px, transparent 4px),
+    repeating-linear-gradient(90deg, rgb(30 4 6 / 0.08) 0 2px, transparent 2px 23px, rgb(255 255 255 / 0.04) 23px 25px, transparent 25px 41px),
+    var(--grao-claro),
+    linear-gradient(180deg, rgb(143 31 34 / 0.6), transparent 40%, rgb(30 4 6 / 0.35));
+  background-size: auto, auto, auto, auto, auto, 240px, auto;
+  box-shadow:
+    0 10px 22px -12px rgb(30 4 6 / 0.75),
+    inset 0 0 0 2px #3d0b0e,
+    inset 0 0 0 4px rgb(236 208 189 / 0.3),
+    inset 0 0 0 6px var(--sangue);
+}
+.molduraPlaca {
+  padding: 1.45rem 1.55rem 1.55rem;
+}

@@ -138,22 +138,81 @@ export function Topo({
   );
 }
 
+/* ---------- Molduras ---------- */
+
+export type Moldura = 'corda' | 'cantoneira' | 'bilhete' | 'ingresso' | 'couro' | 'placa';
+
+const CLASSE_MOLDURA: Record<Moldura, string> = {
+  corda: s.molduraCorda,
+  cantoneira: s.molduraCantoneira,
+  bilhete: s.molduraBilhete,
+  ingresso: s.molduraIngresso,
+  couro: s.molduraCouro,
+  placa: s.molduraPlaca,
+};
+
+/** Moldura de cada quadro pelo título, para a página alternar os estilos sem repetir vizinhos. */
+const MOLDURA_POR_TITULO: Record<string, Moldura> = {
+  atributos: 'couro',
+  antecedentes: 'cantoneira',
+  pericias: 'ingresso',
+  combate: 'corda',
+  'circulos de vida': 'cantoneira',
+  'circulos de dor': 'bilhete',
+  habilidades: 'corda',
+  itens: 'couro',
+  armas: 'placa',
+  montaria: 'corda',
+  'nivel de fidelidade': 'placa',
+  dinheiro: 'ingresso',
+  contatos: 'bilhete',
+  anotacoes: 'bilhete',
+  'diario da mesa': 'bilhete',
+  'diario do grupo': 'cantoneira',
+  mapa: 'corda',
+  procurar: 'ingresso',
+  'nova entrada': 'bilhete',
+  'editar entrada': 'bilhete',
+  'monte seu personagem': 'cantoneira',
+  'novo npc': 'corda',
+  'controle do mestre': 'cantoneira',
+  'o que os jogadores podem fazer': 'corda',
+  'contas dos jogadores': 'ingresso',
+};
+
+function molduraDe(titulo: string | undefined, cheio: boolean | undefined): Moldura {
+  const chave = semAcento(titulo ?? '').toLowerCase();
+  if (MOLDURA_POR_TITULO[chave]) return MOLDURA_POR_TITULO[chave];
+  if (chave.startsWith('nivel')) return 'cantoneira';
+  return cheio ? 'placa' : 'cantoneira';
+}
+
 export function Quadro({
   titulo,
   extra,
   cheio,
+  moldura,
   className,
   children,
 }: {
   titulo?: string;
   extra?: ReactNode;
   cheio?: boolean;
+  moldura?: Moldura;
   className?: string;
   children: ReactNode;
 }) {
   const ref = useRevelar<HTMLElement>();
   return (
-    <section ref={ref} className={cx(cheio ? s.quadroCheio : s.quadro, s.revelar, className)}>
+    <section
+      ref={ref}
+      className={cx(
+        cheio ? s.quadroCheio : s.quadro,
+        CLASSE_MOLDURA[moldura ?? molduraDe(titulo, cheio)],
+        s.revelar,
+        className,
+      )}
+    >
       {titulo && (
         <div className={s.cabecalhoQuadro}>
           <Titulo className={s.quadroTitulo}>{titulo}</Titulo>

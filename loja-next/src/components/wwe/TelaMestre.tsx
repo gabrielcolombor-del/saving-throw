@@ -142,7 +142,7 @@ function Cartao({ ficha: f, agir, abrir }: { ficha: FichaCompleta; agir: Agir; a
   const classe = classePorId(f.classe);
   const marcar = (campo: string) => (valor: number) => void agir('marcar', { fichaId: f.id, campo, valor });
   return (
-    <Quadro>
+    <Quadro moldura="bilhete">
       <div className={s.pilha}>
         <div>
           <Titulo nivel="h3" className={s.cartaoNome}>
