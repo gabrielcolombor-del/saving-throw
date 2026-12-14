@@ -570,6 +570,8 @@ async function acaoNaFicha(c: PoolClient, sessao: Sessao, tipo: string, corpo: C
               !pj,
             );
         } else if (campo === 'vidaExtra') {
+          // Só sobe com Habilidade (Gangue Veterana, Heróis até o Fim): quem ajusta é o mestre.
+          if (!mestre) throw new ErroMesa('A Vida dos capangas só muda com Habilidade; peça ao mestre.', 403);
           g.vidaExtra = inteiro(corpo.valor, 0, MAX_VIDA_EXTRA_CAPANGA);
           for (const k of g.capangas) k.vida = Math.min(k.vida, maxVidaCapanga(f));
         } else throw new ErroMesa('Campo inválido.');
