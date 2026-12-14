@@ -1,6 +1,6 @@
 'use client';
 
-import { useEffect, useRef, useState, type ReactNode } from 'react';
+import { createContext, useContext, useEffect, useRef, useState, type ReactNode } from 'react';
 import { flushSync } from 'react-dom';
 import { semAcento, type Registro } from '@/lib/wwe/regras';
 import { Estrela } from './Ornamentos';
@@ -10,6 +10,20 @@ export const cx = (...c: (string | false | null | undefined)[]) => c.filter(Bool
 
 /** Corpo de uma ação para /api/wwe/acao. Devolve true quando o servidor aceitou. */
 export type Agir = (tipo: string, dados?: Record<string, unknown>) => Promise<boolean>;
+
+/**
+ * Muda cada vez que a mesa termina de responder tudo o que foi enviado.
+ * Até lá, botões de + e círculos mostram na hora o valor clicado (sem esperar o servidor).
+ */
+export const RodadaDaMesa = createContext(0);
+
+/** Valor local enquanto o servidor não responde; depois, vale o que veio dele. */
+function useOtimista(valor: number) {
+  const rodada = useContext(RodadaDaMesa);
+  const [pendente, setPendente] = useState<{ v: number; r: number } | null>(null);
+  const atual = pendente && pendente.r === rodada ? pendente.v : valor;
+  return [atual, (v: number) => setPendente({ v, r: rodada })] as const;
+}
 
 /** Todo título da mesa passa por aqui: Windlass e sem acentos (a fonte não tem). */
 export function Titulo({
@@ -299,24 +313,29 @@ export function Passo({
   /** quando o valor já aparece ao lado */
   soBotoes?: boolean;
 }) {
+  const [atual, mostrar] = useOtimista(valor);
+  const ir = (v: number) => {
+    mostrar(v);
+    mudar(v);
+  };
   return (
     <span className={s.passo} role="group" aria-label={rotulo}>
       <button
         type="button"
         className={s.botaoMini}
         aria-label={`Diminuir ${rotulo}`}
-        disabled={valor <= min}
-        onClick={() => mudar(valor - 1)}
+        disabled={atual <= min}
+        onClick={() => ir(atual - 1)}
       >
         <i className="fa-solid fa-minus" aria-hidden />
       </button>
-      {!soBotoes && <Numero className={s.passoValor} valor={valor} sinal={sinal} />}
+      {!soBotoes && <Numero className={s.passoValor} valor={atual} sinal={sinal} />}
       <button
         type="button"
         className={s.botaoMini}
         aria-label={`Aumentar ${rotulo}`}
-        disabled={valor >= max}
-        onClick={() => mudar(valor + 1)}
+        disabled={atual >= max}
+        onClick={() => ir(atual + 1)}
       >
         <i className="fa-solid fa-plus" aria-hidden />
       </button>
@@ -340,21 +359,27 @@ export function Circulos({
   mudar?: (v: number) => void;
   pequenos?: boolean;
 }) {
+  const [atual, mostrar] = useOtimista(marcados);
   return (
     <div
       className={cx(s.circulos, pequenos && s.circulosPequenos)}
       role="group"
-      aria-label={`${rotulo}: ${marcados} de ${max} marcados`}
+      aria-label={`${rotulo}: ${atual} de ${max} marcados`}
     >
       {Array.from({ length: max }, (_, i) => (
         <button
           key={i}
           type="button"
-          className={cx(s.circulo, i < marcados && s.circuloMarcado)}
+          className={cx(s.circulo, i < atual && s.circuloMarcado)}
           aria-label={`${rotulo} ${i + 1}`}
-          aria-pressed={i < marcados}
+          aria-pressed={i < atual}
           disabled={!mudar}
-          onClick={() => mudar?.(i + 1 === marcados ? i : i + 1)}
+          onClick={() => {
+            if (!mudar) return;
+            const v = i + 1 === atual ? i : i + 1;
+            mostrar(v);
+            mudar(v);
+          }}
         >
           <i className={`fa-solid ${icone}`} aria-hidden />
         </button>

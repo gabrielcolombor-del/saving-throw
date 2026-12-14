@@ -61,7 +61,8 @@ export const NIVEIS_CONTATO = [
 ] as const;
 
 /**
- * O que o mestre libera para os jogadores. Fora daqui o jogador faz sozinho:
+ * O que passa pelo mestre. Desligado, o jogador marca e vira um pedido que o mestre aprova ou recusa;
+ * ligado, entra direto. Fora daqui o jogador faz sozinho:
  * XP, Esperança, Cartas de Sina, Vida, Dor, usos de Habilidade, tudo da montaria e as anotações.
  */
 export const PERMISSOES = [
@@ -69,9 +70,33 @@ export const PERMISSOES = [
   { id: 'habilidades', nome: 'Marcar Habilidades novas', dica: 'Só as que o nível e os requisitos permitem (nível + 1 no total).' },
   { id: 'inventario', nome: 'Adicionar armas, itens e contatos', dica: 'O que entra, sai ou é trocado vai para o Diário da Mesa.' },
   { id: 'evoluir', nome: 'Subir Perícias, Atributos e Antecedentes', dica: 'Subir de nível com o XP (Atributo e Antecedente da tabela) e treinar Perícias.' },
+  { id: 'compras', nome: 'Comprar armas no Grande Catálogo', dica: 'Botão Comprar na aba Dinheiro: o preço sai na hora e a compra vai para o Diário da Mesa.' },
 ] as const;
 export type PermissaoId = (typeof PERMISSOES)[number]['id'];
 export type Permissoes = Record<PermissaoId, boolean>;
+
+/** Ações do jogador que dependem do mestre e a permissão de cada uma. */
+export const PERMISSAO_DA_ACAO: Record<string, PermissaoId> = {
+  itens: 'inventario',
+  armas: 'inventario',
+  contatos: 'inventario',
+  dinheiro: 'dinheiro',
+  transferir: 'dinheiro',
+  comprar: 'compras',
+  habilidade: 'habilidades',
+  pericia: 'evoluir',
+  evoluir: 'evoluir',
+};
+
+/** Algo que o jogador marcou e espera o mestre. */
+export type Pedido = {
+  id: number;
+  fichaId: string;
+  nome: string;
+  resumo: string;
+  situacao: 'pendente' | 'aprovado' | 'recusado';
+  quando: string;
+};
 
 export type Item = { nome: string; espaco: string };
 export type Arma = { nome: string; espaco: string; dano: string };
@@ -79,6 +104,16 @@ export type Recurso = { id: string; nome: string; usado: number; max: number };
 /** Perícia treinada; `mestre` = Mestre ★ (+1 e uma Vantagem grátis por sessão). */
 export type Pericia = { nome: string; mestre: boolean };
 export type Contato = { nome: string; quem: string; deve: string; nivel: number };
+
+/** Dependentes de classe: a Gangue do Chefe e o Companheiro Animal do Combatente. Círculos riscados, como na ficha. */
+export type Capanga = { nome: string; dor: number; vida: number };
+export type Gangue = {
+  lealdade: number;
+  /** Círculos de Vida a mais para cada capanga (rótulo durões, Gangue Veterana, Heróis até o Fim). */
+  vidaExtra: number;
+  capangas: Capanga[];
+};
+export type Companheiro = { nome: string; especie: string; dor: number; vida: number };
 
 export type Ficha = {
   nome: string;
@@ -108,6 +143,8 @@ export type Ficha = {
   montaria: { nome: string; potencia: number; resistencia: number; fidelidade: number; dor: number; vida: number };
   dinheiro: number;
   contatos: Contato[];
+  gangue: Gangue;
+  companheiro: Companheiro;
   anotacoes: string;
 };
 
@@ -134,19 +171,29 @@ export type EntradaDiario = {
 
 export type Conta = { usuario: string; fichaId: string; temSenha: boolean };
 
+/** Quem pode receber dinheiro numa transferência: nome e tipo, sem o resto da ficha. */
+export type Destino = { id: string; nome: string; tipo: 'pj' | 'npc' };
+
 export type EstadoJogador = {
   papel: 'jogador';
   ficha: FichaCompleta;
+  /** As outras fichas da mesa (jogadores e NPCs), para transferir dinheiro. */
+  destinos: Destino[];
   permissoes: Permissoes;
-  registros: Registro[];
   diario: EntradaDiario[];
   /** Muda quando o mestre troca o mapa (0 = sem mapa). */
   mapaVersao: number;
+  /** Pedidos dele ainda abertos ou respondidos há pouco. */
+  pedidos: Pedido[];
+  /** Primeiro acesso (ou senha nova do mestre): oferecer a troca de senha. */
+  trocarSenha: boolean;
 };
 export type EstadoMestre = {
   papel: 'mestre';
   fichas: FichaCompleta[];
   permissoes: Permissoes;
+  /** Pedidos dos jogadores esperando resposta. */
+  pedidos: Pedido[];
   registros: Registro[];
   contas: Conta[];
   diario: EntradaDiario[];
@@ -168,6 +215,26 @@ export const MAX_DOR = 6;
 
 export const maxVida = (f: Ficha) => 6 + f.atributos.fisico + (f.vidaExtra ?? 0);
 export const maxVidaMontaria = (f: Ficha) => 6 + f.montaria.resistencia;
+
+/* ---------- Dependentes de classe ---------- */
+
+export const NUM_CAPANGAS = 5;
+export const MAX_LEALDADE = 3;
+export const MAX_VIDA_EXTRA_CAPANGA = 6;
+export const gangueNova = (): Gangue => ({
+  lealdade: 1,
+  vidaExtra: 0,
+  capangas: Array.from({ length: NUM_CAPANGAS }, () => ({ nome: '', dor: 0, vida: 0 })),
+});
+/** Livro: 2 Círculos de Vida por capanga; Dor como NPC comum (6). */
+export const maxVidaCapanga = (f: Ficha) => 2 + f.gangue.vidaExtra;
+/** Ficha do Combatente: 6 Vida, +2 com Laços com o Companheiro, +2 com Besta Lendária. */
+export const maxVidaCompanheiro = (f: Ficha) =>
+  6 + (f.aprendidos.includes('lacos-com-o-companheiro') ? 2 : 0) + (f.aprendidos.includes('besta-lendaria') ? 2 : 0);
+/** Qual aba de dependentes a ficha tem. */
+export const dependentesDa = (f: Ficha): 'gangue' | 'companheiro' | null =>
+  f.classe === 'chefe' ? 'gangue' : f.classe === 'combatente' ? 'companheiro' : null;
+export const ESPECIES_COMPANHEIRO = ['Lobo', 'Gavião', 'Cão de caça', 'Coiote'];
 export const maxMovimentos = (f: Ficha) => 1 + f.atributos.velocidade;
 export const maxAcoes = (f: Ficha) => 1 + f.atributos.coragem;
 /** XP para sair do nível atual (livro, seção 8). Ao subir, o XP volta a 0. */
@@ -295,6 +362,8 @@ export function fichaNova(nome: string, classe: string | null, criacao: boolean)
     montaria: { nome: '', potencia: 0, resistencia: 0, fidelidade: 0, dor: 0, vida: 0 },
     dinheiro: 200,
     contatos: [],
+    gangue: gangueNova(),
+    companheiro: { nome: '', especie: '', dor: 0, vida: 0 },
     anotacoes: '',
   };
   sincronizarRecursos(f);

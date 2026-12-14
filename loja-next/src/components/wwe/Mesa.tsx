@@ -5,7 +5,7 @@ import type { Estado } from '@/lib/wwe/regras';
 import { BolaDeFeno, Estrela, Horizonte, Poeira, Rodape, Tambor } from './Ornamentos';
 import { TelaJogador } from './TelaJogador';
 import { TelaMestre } from './TelaMestre';
-import { Titulo, cx, type Agir } from './ui';
+import { RodadaDaMesa, Titulo, cx, type Agir } from './ui';
 import s from './wwe.module.css';
 
 /** De quanto em quanto tempo a tela busca o que os outros fizeram. */
@@ -15,6 +15,10 @@ export function Mesa({ inicial }: { inicial: Estado | null }) {
   const [estado, setEstado] = useState(inicial);
   const [senhas, setSenhas] = useState<Record<string, string>>({});
   const [erro, setErro] = useState('');
+  const [aviso, setAviso] = useState('');
+  // Quantas ações ainda esperam o servidor; quando zera, a rodada vira e os valores locais saem.
+  const emVoo = useRef(0);
+  const [rodada, setRodada] = useState(0);
   const versao = useRef(0); // muda a cada ação: descarta atualização que saiu antes dela
   const dentro = estado !== null;
 
@@ -54,9 +58,16 @@ export function Mesa({ inicial }: { inicial: Estado | null }) {
     return () => clearTimeout(t);
   }, [erro]);
 
+  useEffect(() => {
+    if (!aviso) return;
+    const t = setTimeout(() => setAviso(''), 4000);
+    return () => clearTimeout(t);
+  }, [aviso]);
+
   const agir: Agir = useCallback(
     async (tipo, dados = {}) => {
       const v = ++versao.current;
+      emVoo.current += 1;
       try {
         const r = await fetch('/api/wwe/acao', {
           method: 'POST',
@@ -74,10 +85,14 @@ export function Mesa({ inicial }: { inicial: Estado | null }) {
         }
         if (v === versao.current) setEstado(corpo.estado);
         if (corpo.senha) setSenhas((a) => ({ ...a, [String(dados.usuario)]: corpo.senha }));
+        if (corpo.aviso) setAviso(corpo.aviso);
         return true;
       } catch {
         setErro('Sem conexão com a mesa. Confira a internet e tente de novo.');
         return false;
+      } finally {
+        emVoo.current -= 1;
+        if (emVoo.current === 0) setRodada((r) => r + 1);
       }
     },
     [sairDaTela],
@@ -91,19 +106,27 @@ export function Mesa({ inicial }: { inicial: Estado | null }) {
   if (!estado) return <Login aoEntrar={atualizar} />;
 
   return (
-    <main className={s.mesa}>
-      {estado.papel === 'mestre' ? (
-        <TelaMestre estado={estado} agir={agir} sair={sair} senhas={senhas} />
-      ) : (
-        <TelaJogador estado={estado} agir={agir} sair={sair} />
-      )}
-      <Rodape />
-      {erro && (
-        <p className={s.faixaErro} role="alert">
-          {erro}
-        </p>
-      )}
-    </main>
+    <RodadaDaMesa.Provider value={rodada}>
+      <main className={s.mesa}>
+        {estado.papel === 'mestre' ? (
+          <TelaMestre estado={estado} agir={agir} sair={sair} senhas={senhas} />
+        ) : (
+          <TelaJogador estado={estado} agir={agir} sair={sair} />
+        )}
+        <Rodape />
+        {erro ? (
+          <p className={s.faixaErro} role="alert">
+            {erro}
+          </p>
+        ) : (
+          aviso && (
+            <p className={cx(s.faixaErro, s.faixaAviso)} role="status">
+              {aviso}
+            </p>
+          )
+        )}
+      </main>
+    </RodadaDaMesa.Provider>
   );
 }
 

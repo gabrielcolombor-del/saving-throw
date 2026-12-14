@@ -16,7 +16,7 @@ function createPool(): Pool | null {
       connectionString,
       ssl: isLocal ? false : { rejectUnauthorized: false },
       max: 2,
-      idleTimeoutMillis: 5000,
+      idleTimeoutMillis: 20000,
       connectionTimeoutMillis: 5000,
     });
   } catch (e) {

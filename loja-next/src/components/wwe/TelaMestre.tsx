@@ -10,8 +10,10 @@ import {
   type EstadoJogador,
   type EstadoMestre,
   type FichaCompleta,
+  type Pedido,
 } from '@/lib/wwe/regras';
 import { DiarioGrupo } from './DiarioGrupo';
+import { Dependentes } from './Dependentes';
 import { Ficha } from './Ficha';
 import { TelaJogador } from './TelaJogador';
 import { Circulos, Passo, Quadro, Registros, Texto, Titulo, Topo, cx, type Agir } from './ui';
@@ -51,7 +53,14 @@ export function TelaMestre({
     window.scrollTo({ top: 0 });
   };
 
-  if (vendo) return <VisaoDoJogador ficha={vendo} estado={estado} voltar={() => ver(null)} />;
+  const pedidos = <Pedidos pedidos={estado.pedidos} agir={agir} />;
+  if (vendo)
+    return (
+      <>
+        <VisaoDoJogador ficha={vendo} estado={estado} voltar={() => ver(null)} />
+        {pedidos}
+      </>
+    );
 
   return (
     <>
@@ -69,6 +78,7 @@ export function TelaMestre({
         }}
         sair={sair}
       />
+      {pedidos}
       <div className={s.corpo}>
         <div className={s.principal}>
           {aba === 'diario' && (
@@ -76,10 +86,31 @@ export function TelaMestre({
           )}
           {aba === 'acessos' && <Acessos estado={estado} agir={agir} senhas={senhas} ver={ver} />}
           {aba === 'mesa' && aberta && (
-            <FichaDoMestre key={aberta.id} ficha={aberta} agir={agir} voltar={() => abrir(null)} />
+            <FichaDoMestre key={aberta.id} ficha={aberta} outras={estado.fichas} agir={agir} voltar={() => abrir(null)} />
           )}
           {aba === 'mesa' && !aberta && (
             <>
+              <div className={s.lojaChave}>
+                <span>
+                  <strong>
+                    <i className="fa-solid fa-store" aria-hidden /> Loja do Grande Catálogo
+                  </strong>
+                  <br />
+                  <span className={s.apoio}>
+                    {estado.permissoes.compras
+                      ? 'Aberta: os jogadores veem o botão Comprar na aba Dinheiro.'
+                      : 'Fechada: o botão Comprar não aparece para os jogadores.'}
+                  </span>
+                </span>
+                <button
+                  type="button"
+                  className={cx(s.botao, !estado.permissoes.compras && s.botaoClaro)}
+                  aria-pressed={estado.permissoes.compras}
+                  onClick={() => void agir('permissao', { id: 'compras', valor: !estado.permissoes.compras })}
+                >
+                  {estado.permissoes.compras ? 'Fechar a loja' : 'Abrir a loja'}
+                </button>
+              </div>
               <Titulo nivel="h1" className={s.cartaoNome}>
                 Jogadores
               </Titulo>
@@ -115,10 +146,12 @@ function VisaoDoJogador({ ficha, estado, voltar }: { ficha: FichaCompleta; estad
   const comoJogador: EstadoJogador = {
     papel: 'jogador',
     ficha: daFicha,
+    destinos: estado.fichas.filter((x) => x.id !== ficha.id).map(({ id, nome, tipo }) => ({ id, nome, tipo })),
     permissoes: estado.permissoes,
-    registros: estado.registros.filter((r) => !r.secreto),
     diario: estado.diario,
     mapaVersao: estado.mapaVersao,
+    pedidos: estado.pedidos.filter((p) => p.fichaId === ficha.id),
+    trocarSenha: false,
   };
   return (
     <>
@@ -224,7 +257,17 @@ function NovoNpc({ agir }: { agir: Agir }) {
   );
 }
 
-function FichaDoMestre({ ficha: f, agir, voltar }: { ficha: FichaCompleta; agir: Agir; voltar: () => void }) {
+function FichaDoMestre({
+  ficha: f,
+  outras,
+  agir,
+  voltar,
+}: {
+  ficha: FichaCompleta;
+  outras: FichaCompleta[];
+  agir: Agir;
+  voltar: () => void;
+}) {
   const [confirmando, setConfirmando] = useState(false);
   const editar = (campo: string, valor: unknown) => agir('editar', { fichaId: f.id, campo, valor });
 
@@ -300,7 +343,14 @@ function FichaDoMestre({ ficha: f, agir, voltar }: { ficha: FichaCompleta; agir:
         </div>
       </Quadro>
 
-      <Ficha ficha={f} agir={agir} pode={() => true} mestre />
+      <Ficha
+        ficha={f}
+        agir={agir}
+        pode={() => true}
+        mestre
+        destinos={outras.filter((x) => x.id !== f.id).map(({ id, nome, tipo }) => ({ id, nome, tipo }))}
+      />
+      <Dependentes ficha={f} agir={agir} />
     </>
   );
 }
@@ -316,10 +366,16 @@ function Acessos({
   senhas: Record<string, string>;
   ver: (fichaId: string) => void;
 }) {
+  const [editando, setEditando] = useState<string | null>(null);
+  const [nova, setNova] = useState('');
   return (
     <>
       <Quadro titulo="O que os jogadores podem fazer">
         <div className={s.pilha}>
+          <p className={s.apoio}>
+            Marcado: entra direto na ficha. Desmarcado: o jogador marca do mesmo jeito, mas vira um pedido que
+            aparece aqui na sua tela para você liberar ou não.
+          </p>
           {PERMISSOES.map((p) => (
             <label key={p.id} className={s.chave}>
               <input
@@ -338,7 +394,8 @@ function Acessos({
       </Quadro>
       <Quadro titulo="Contas dos jogadores">
         <p className={s.apoio}>
-          A senha aparece uma vez só, aqui. Gerar outra derruba a anterior e tira da mesa quem estava com ela.
+          Escolha a senha ou deixe o site sortear. Ela aparece uma vez só, aqui; trocar derruba a anterior e tira da
+          mesa quem estava com ela. No primeiro acesso, o jogador é convidado a trocar por uma só dele.
         </p>
         {estado.contas.map((c) => {
           const ficha = estado.fichas.find((f) => f.id === c.fichaId);
@@ -358,11 +415,39 @@ function Acessos({
                 <button
                   type="button"
                   className={cx(s.botao, c.temSenha && s.botaoClaro)}
-                  onClick={() => void agir('gerarSenha', { usuario: c.usuario })}
+                  aria-expanded={editando === c.usuario}
+                  onClick={() => {
+                    setEditando(editando === c.usuario ? null : c.usuario);
+                    setNova('');
+                  }}
                 >
-                  {c.temSenha ? 'Trocar senha' : 'Gerar senha'}
+                  {c.temSenha ? 'Trocar senha' : 'Criar senha'}
                 </button>
               </div>
+              {editando === c.usuario && (
+                <form
+                  className={s.contaSenha}
+                  onSubmit={async (e) => {
+                    e.preventDefault();
+                    if (await agir('gerarSenha', { usuario: c.usuario, senha: nova })) setEditando(null);
+                  }}
+                >
+                  <label className={s.campo}>
+                    <span className={s.rotulo}>Senha nova de {c.usuario}</span>
+                    <input
+                      className={s.entrada}
+                      value={nova}
+                      onChange={(e) => setNova(e.target.value)}
+                      placeholder="Deixe vazio para sortear uma"
+                      autoComplete="off"
+                      spellCheck={false}
+                      maxLength={60}
+                      autoFocus
+                    />
+                  </label>
+                  <button className={s.botao}>{nova.trim() ? 'Salvar senha' : 'Sortear senha'}</button>
+                </form>
+              )}
               {senhas[c.usuario] && (
                 <p className={s.senha}>
                   Senha de {c.usuario}: <code>{senhas[c.usuario]}</code>
@@ -373,5 +458,61 @@ function Acessos({
         })}
       </Quadro>
     </>
+  );
+}
+
+/** Pop-up com o que os jogadores marcaram e espera o mestre. Fica no canto até ser respondido. */
+function Pedidos({ pedidos, agir }: { pedidos: Pedido[]; agir: Agir }) {
+  const [recolhido, setRecolhido] = useState(false);
+  const [respondendo, setRespondendo] = useState<number | null>(null);
+  if (!pedidos.length) return null;
+  const responder = async (id: number, aprovar: boolean) => {
+    setRespondendo(id);
+    await agir('responderPedido', { id, aprovar });
+    setRespondendo(null);
+  };
+  if (recolhido)
+    return (
+      <button type="button" className={cx(s.botao, s.pedidosSelo)} onClick={() => setRecolhido(false)}>
+        <i className="fa-solid fa-bell" aria-hidden /> {pedidos.length === 1 ? '1 pedido' : `${pedidos.length} pedidos`}
+      </button>
+    );
+  return (
+    <aside className={s.pedidos} role="dialog" aria-label="Pedidos dos jogadores">
+      <div className={s.pedidosTopo}>
+        <Titulo nivel="h2" className={s.pedidosTitulo}>
+          {pedidos.length === 1 ? 'Um pedido' : `${pedidos.length} pedidos`}
+        </Titulo>
+        <button type="button" className={s.botaoMini} aria-label="Ver depois" onClick={() => setRecolhido(true)}>
+          <i className="fa-solid fa-minus" aria-hidden />
+        </button>
+      </div>
+      <ul className={s.pedidosLista}>
+        {pedidos.map((p) => (
+          <li key={p.id} className={s.pedido}>
+            <strong>{p.nome}</strong>
+            <span>{p.resumo}</span>
+            <div className={s.pedidoBotoes}>
+              <button
+                type="button"
+                className={s.botao}
+                disabled={respondendo !== null}
+                onClick={() => void responder(p.id, true)}
+              >
+                <i className="fa-solid fa-check" aria-hidden /> Liberar
+              </button>
+              <button
+                type="button"
+                className={cx(s.botao, s.botaoClaro)}
+                disabled={respondendo !== null}
+                onClick={() => void responder(p.id, false)}
+              >
+                <i className="fa-solid fa-xmark" aria-hidden /> Recusar
+              </button>
+            </div>
+          </li>
+        ))}
+      </ul>
+    </aside>
   );
 }
