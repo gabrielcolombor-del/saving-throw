@@ -138,7 +138,6 @@ function VisaoDoJogador({ ficha, estado, voltar }: { ficha: FichaCompleta; estad
     ficha: daFicha,
     destinos: estado.fichas.filter((x) => x.id !== ficha.id).map(({ id, nome, tipo }) => ({ id, nome, tipo })),
     permissoes: estado.permissoes,
-    registros: estado.registros.filter((r) => !r.secreto),
     diario: estado.diario,
     mapaVersao: estado.mapaVersao,
   };

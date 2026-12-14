@@ -634,7 +634,7 @@ function Dinheiro({
             </div>
           )}
           <p className={s.apoio}>
-            Cada entrada, saída e transferência fica anotada no Diário da Mesa. Na transferência o motivo é opcional.
+            Cada entrada, saída e transferência fica anotada para o mestre. Na transferência o motivo é opcional.
           </p>
         </div>
       ) : (

@@ -214,21 +214,10 @@ export async function lerMapa(): Promise<string | null> {
 
 export async function carregarEstado(sessao: Sessao): Promise<Estado> {
   if (!pool) throw new ErroMesa('Banco de dados indisponível no momento.', 503);
-  const mestre = sessao.papel === 'mestre';
   const doDiario = await lerDiario();
   const mesa = await lerMesa(pool);
-  const registros = (
-    await pool.query(
-      `SELECT id, secreto, texto, created_at FROM wwe_registros
-        ${mestre ? '' : 'WHERE NOT secreto'} ORDER BY id DESC LIMIT 40`,
-    )
-  ).rows.map((r) => ({
-    id: Number(r.id),
-    quando: new Date(r.created_at).toISOString(),
-    secreto: r.secreto,
-    texto: r.texto,
-  }));
 
+  // O Diário da Mesa (registros) é só do mestre: o jogador não recebe nenhuma linha dele.
   if (sessao.papel === 'jogador') {
     const { rows } = await pool.query<LinhaFicha>('SELECT * FROM wwe_fichas WHERE id = $1', [sessao.fichaId]);
     const outras = await pool.query<{ id: string; tipo: 'pj' | 'npc'; nome: string }>(
@@ -240,10 +229,17 @@ export async function carregarEstado(sessao: Sessao): Promise<Estado> {
       ficha: completa(rows[0], false),
       destinos: outras.rows.map((o) => ({ id: o.id, nome: o.nome || o.id, tipo: o.tipo })),
       permissoes: mesa.permissoes,
-      registros,
       ...doDiario,
     };
   }
+  const registros = (
+    await pool.query('SELECT id, secreto, texto, created_at FROM wwe_registros ORDER BY id DESC LIMIT 40')
+  ).rows.map((r) => ({
+    id: Number(r.id),
+    quando: new Date(r.created_at).toISOString(),
+    secreto: r.secreto,
+    texto: r.texto,
+  }));
   const fichas = (await pool.query<LinhaFicha>('SELECT * FROM wwe_fichas ORDER BY tipo DESC, created_at, id')).rows;
   const contas = (await pool.query('SELECT usuario, ficha_id, senha_hash IS NOT NULL AS tem FROM wwe_contas')).rows;
   const ordem = CLASSES.map((c) => c.id);

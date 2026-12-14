@@ -144,7 +144,6 @@ export type EstadoJogador = {
   /** As outras fichas da mesa (jogadores e NPCs), para transferir dinheiro. */
   destinos: Destino[];
   permissoes: Permissoes;
-  registros: Registro[];
   diario: EntradaDiario[];
   /** Muda quando o mestre troca o mapa (0 = sem mapa). */
   mapaVersao: number;

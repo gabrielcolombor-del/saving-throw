@@ -18,11 +18,11 @@ import {
 } from '@/lib/wwe/regras';
 import { DiarioGrupo } from './DiarioGrupo';
 import { Ficha } from './Ficha';
-import { Numero, Passo, Quadro, Registros, Titulo, Topo, cx, type Agir } from './ui';
+import { Numero, Passo, Quadro, Titulo, Topo, cx, type Agir } from './ui';
 import s from './wwe.module.css';
 
 export function TelaJogador({ estado, agir, sair }: { estado: EstadoJogador; agir: Agir; sair?: () => void }) {
-  const { ficha, permissoes, registros } = estado;
+  const { ficha, permissoes } = estado;
   const pode = (p: PermissaoId) => permissoes[p];
   const [aba, setAba] = useState<'ficha' | 'diario'>('ficha');
 
@@ -62,7 +62,6 @@ export function TelaJogador({ estado, agir, sair }: { estado: EstadoJogador; agi
         <aside className={s.lateral}>
           <Pontos ficha={ficha} agir={agir} pode />
           <Evolucao ficha={ficha} agir={agir} pode={pode('evoluir')} anotarXp />
-          <Registros registros={registros} />
         </aside>
       </div>
     </>
