@@ -18,7 +18,7 @@ import {
 } from '@/lib/wwe/regras';
 import { DiarioGrupo } from './DiarioGrupo';
 import { Ficha } from './Ficha';
-import { Passo, Quadro, Registros, Titulo, cx, type Agir } from './ui';
+import { Numero, Passo, Quadro, Registros, Titulo, Topo, cx, type Agir } from './ui';
 import s from './wwe.module.css';
 
 export function TelaJogador({ estado, agir, sair }: { estado: EstadoJogador; agir: Agir; sair?: () => void }) {
@@ -28,39 +28,19 @@ export function TelaJogador({ estado, agir, sair }: { estado: EstadoJogador; agi
 
   return (
     <>
-      <div className={s.topo}>
-        <Titulo nivel="p" className={s.marca}>
-          WWE
-        </Titulo>
-        <nav className={s.topoAbas} aria-label="Telas do jogador">
-          {(
-            [
-              ['ficha', 'Ficha'],
-              ['diario', 'Diário do grupo'],
-            ] as const
-          ).map(([id, nome]) => (
-            <button
-              key={id}
-              type="button"
-              className={s.aba}
-              aria-current={aba === id ? 'page' : undefined}
-              onClick={() => {
-                setAba(id);
-                window.scrollTo({ top: 0 });
-              }}
-            >
-              {nome}
-            </button>
-          ))}
-        </nav>
-        <div className={s.topoFim}>
-          {sair && (
-            <button type="button" className={cx(s.botao, s.botaoClaro)} onClick={sair}>
-              Sair
-            </button>
-          )}
-        </div>
-      </div>
+      <Topo
+        rotulo="Telas do jogador"
+        abas={[
+          ['ficha', 'Ficha', 'fa-scroll'],
+          ['diario', 'Diário do grupo', 'fa-book-open'],
+        ]}
+        atual={aba}
+        mudar={(id) => {
+          setAba(id as 'ficha' | 'diario');
+          window.scrollTo({ top: 0 });
+        }}
+        sair={sair}
+      />
       <div className={s.corpo}>
         <div className={s.principal}>
           {aba === 'diario' ? (
@@ -193,7 +173,7 @@ function Criacao({ ficha, agir }: { ficha: FichaCompleta; agir: Agir }) {
 
 function Pontos({ ficha, agir, pode }: { ficha: FichaCompleta; agir: Agir; pode: boolean }) {
   return (
-    <Quadro cheio>
+    <Quadro cheio className={s.quadroPontos}>
       <div className={s.pilha}>
         {(
           [
@@ -207,7 +187,7 @@ function Pontos({ ficha, agir, pode }: { ficha: FichaCompleta; agir: Agir; pode:
               {pode ? (
                 <Passo rotulo={nome} valor={ficha[campo]} mudar={(valor) => void agir('pontos', { campo, valor })} />
               ) : (
-                <span className={s.contadorNumero}>{ficha[campo]}</span>
+                <Numero className={s.contadorNumero} valor={ficha[campo]} />
               )}
             </div>
             <p className={s.apoio}>{dica}</p>

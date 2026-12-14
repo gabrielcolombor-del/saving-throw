@@ -96,6 +96,7 @@ export type Ficha = {
   /** Círculos riscados (não os restantes), como na ficha de papel */
   dor: number;
   vida: number;
+  /** Defesa base do livro: 0. Cobertura e Habilidades mudam na hora; aqui fica de −2 a +4. */
   defesa: number;
   esperanca: number;
   sina: number;
@@ -160,6 +161,9 @@ export const PONTOS_ANTECEDENTE = 4;
 export const PONTOS_MONTARIA = 3;
 export const MAX_ANTECEDENTE_INICIAL = 2;
 export const MAX_ANTECEDENTE = 5;
+/** Defesa na ficha: começa em 0 (livro, seção 4). */
+export const DEFESA_MIN = -2;
+export const DEFESA_MAX = 4;
 export const MAX_DOR = 6;
 
 export const maxVida = (f: Ficha) => 6 + f.atributos.fisico + (f.vidaExtra ?? 0);
@@ -281,7 +285,7 @@ export function fichaNova(nome: string, classe: string | null, criacao: boolean)
     vidaExtra: 0,
     dor: 0,
     vida: 0,
-    defesa: 5,
+    defesa: 0,
     esperanca: 0,
     sina: 0,
     aprendidos: [],

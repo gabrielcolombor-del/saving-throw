@@ -2,9 +2,10 @@
 
 import { useCallback, useEffect, useRef, useState, type FormEvent } from 'react';
 import type { Estado } from '@/lib/wwe/regras';
+import { BolaDeFeno, Estrela, Horizonte, Poeira, Rodape, Tambor } from './Ornamentos';
 import { TelaJogador } from './TelaJogador';
 import { TelaMestre } from './TelaMestre';
-import { Quadro, Titulo, cx, type Agir } from './ui';
+import { Titulo, cx, type Agir } from './ui';
 import s from './wwe.module.css';
 
 /** De quanto em quanto tempo a tela busca o que os outros fizeram. */
@@ -96,6 +97,7 @@ export function Mesa({ inicial }: { inicial: Estado | null }) {
       ) : (
         <TelaJogador estado={estado} agir={agir} sair={sair} />
       )}
+      <Rodape />
       {erro && (
         <p className={s.faixaErro} role="alert">
           {erro}
@@ -108,6 +110,26 @@ export function Mesa({ inicial }: { inicial: Estado | null }) {
 function Login({ aoEntrar }: { aoEntrar: () => Promise<void> }) {
   const [erro, setErro] = useState('');
   const [enviando, setEnviando] = useState(false);
+  const cena = useRef<HTMLElement>(null);
+
+  // Profundidade: o deserto acompanha de leve o mouse (só com mouse e sem "reduzir movimento").
+  useEffect(() => {
+    const el = cena.current;
+    if (!el || !matchMedia('(pointer: fine)').matches || matchMedia('(prefers-reduced-motion: reduce)').matches) return;
+    let quadro = 0;
+    const mover = (e: PointerEvent) => {
+      cancelAnimationFrame(quadro);
+      quadro = requestAnimationFrame(() => {
+        el.style.setProperty('--px', (e.clientX / innerWidth - 0.5).toFixed(3));
+        el.style.setProperty('--py', (e.clientY / innerHeight - 0.5).toFixed(3));
+      });
+    };
+    addEventListener('pointermove', mover);
+    return () => {
+      removeEventListener('pointermove', mover);
+      cancelAnimationFrame(quadro);
+    };
+  }, []);
 
   const entrar = async (e: FormEvent<HTMLFormElement>) => {
     e.preventDefault();
@@ -129,12 +151,22 @@ function Login({ aoEntrar }: { aoEntrar: () => Promise<void> }) {
   };
 
   return (
-    <main className={cx(s.mesa, s.login)}>
+    <main ref={cena} className={cx(s.mesa, s.login)}>
+      <div className={s.ceu} aria-hidden>
+        <Horizonte aves />
+        <Poeira />
+        <BolaDeFeno />
+      </div>
       <div className={s.loginCaixa}>
-        <Titulo nivel="h1" className={s.loginTitulo}>
-          WWE
-        </Titulo>
-        <Quadro>
+        <div className={s.cartaz}>
+          <span className={s.prego} aria-hidden />
+          <span className={s.prego} aria-hidden />
+          <Estrela className={s.loginEstrela} />
+          <Titulo nivel="h1" className={s.loginTitulo}>
+            WWE
+          </Titulo>
+          <p className={s.loginSub}>Mesa do Velho Oeste</p>
+          <div className={s.ornato} aria-hidden />
           <form className={s.loginForm} onSubmit={entrar}>
             <label className={s.campo}>
               <span className={s.rotulo}>Usuário</span>
@@ -157,10 +189,11 @@ function Login({ aoEntrar }: { aoEntrar: () => Promise<void> }) {
               </p>
             )}
             <button className={cx(s.botao, s.botaoLargo)} disabled={enviando}>
+              {enviando && <Tambor className={s.girando} />}
               {enviando ? 'Entrando...' : 'Entrar na mesa'}
             </button>
           </form>
-        </Quadro>
+        </div>
       </div>
     </main>
   );

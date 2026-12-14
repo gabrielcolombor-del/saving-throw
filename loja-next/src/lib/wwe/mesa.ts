@@ -7,6 +7,8 @@ import {
   ANTECEDENTES,
   ATRIBUTOS,
   FIDELIDADE,
+  DEFESA_MAX,
+  DEFESA_MIN,
   MAX_ANTECEDENTE,
   MAX_ANTECEDENTE_INICIAL,
   MAX_DOR,
@@ -134,6 +136,9 @@ export async function prepararMesa() {
     // Registros da primeira versão, quando dados, testes e iniciativa também rodavam aqui.
     await c.query(`DELETE FROM wwe_registros WHERE rolagem IS NOT NULL OR texto LIKE 'O mestre pediu um teste%'
       OR texto IN ('Cartas na mesa: o combate começou.', 'O combate acabou.')`);
+    // A primeira versão criava fichas com Defesa 5; o livro começa em 0 e o teto agora é +4.
+    await c.query(`UPDATE wwe_fichas SET dados = jsonb_set(dados, '{defesa}', '0')
+      WHERE jsonb_typeof(dados->'defesa') = 'number' AND (dados->>'defesa')::numeric > ${DEFESA_MAX}`);
     await c.query('INSERT INTO wwe_mesa (id, dados) VALUES (1, $1) ON CONFLICT DO NOTHING', [
       JSON.stringify(MESA_INICIAL),
     ]);
@@ -554,7 +559,7 @@ async function acaoNaFicha(c: PoolClient, sessao: Sessao, tipo: string, corpo: C
         f.antecedentes[campo.slice(12) as keyof Ficha['antecedentes']] = inteiro(v, 0, MAX_ANTECEDENTE);
       else if (campo === 'nivel') f.nivel = inteiro(v, 1, 20);
       else if (campo === 'xp' || campo === 'esperanca' || campo === 'sina') f[campo] = inteiro(v, 0, 99);
-      else if (campo === 'defesa') f.defesa = inteiro(v, 0, 20);
+      else if (campo === 'defesa') f.defesa = inteiro(v, DEFESA_MIN, DEFESA_MAX);
       else if (campo === 'potencia' || campo === 'resistencia') f.montaria[campo] = inteiro(v, 0, 9);
       else if (campo === 'fidelidade') f.montaria.fidelidade = inteiro(v, 0, FIDELIDADE.length - 1);
       else if (campo === 'criacao') f.criacao = v === true;

@@ -7,6 +7,8 @@ import {
   ATRIBUTOS,
   EFEITOS_DOR,
   FIDELIDADE,
+  DEFESA_MAX,
+  DEFESA_MIN,
   MAX_ANTECEDENTE,
   MAX_DOR,
   NIVEIS_CONTATO,
@@ -25,7 +27,7 @@ import {
   type Item,
   type PermissaoId,
 } from '@/lib/wwe/regras';
-import { Circulos, Passo, Quadro, Texto, TextoLivro, Titulo, cx, type Agir } from './ui';
+import { Circulos, Numero, Passo, Quadro, Texto, TextoLivro, Titulo, cx, type Agir } from './ui';
 import s from './wwe.module.css';
 
 /**
@@ -89,7 +91,9 @@ export function Ficha({
             {ATRIBUTOS.map((a) => (
               <div key={a.id} className={s.atributo}>
                 <span className={s.atributoCaixa} aria-label={`${a.nome} ${f.atributos[a.id]}`}>
-                  {f.atributos[a.id]}
+                  <span key={f.atributos[a.id]} className={s.virar}>
+                    {f.atributos[a.id]}
+                  </span>
                 </span>
                 <div>
                   <Titulo nivel="h3" className={s.atributoNome}>
@@ -160,22 +164,29 @@ export function Ficha({
             <Titulo nivel="h3" className={s.numeroNome}>
               Movimentos
             </Titulo>
-            <span className={s.numeroValor}>{maxMovimentos(f)}</span>
+            <Numero className={s.numeroValor} valor={maxMovimentos(f)} />
           </div>
           <div className={s.numero}>
             <Titulo nivel="h3" className={s.numeroNome}>
               Ações de combate
             </Titulo>
-            <span className={s.numeroValor}>{maxAcoes(f)}</span>
+            <Numero className={s.numeroValor} valor={maxAcoes(f)} />
           </div>
           <div className={s.numero}>
             <Titulo nivel="h3" className={s.numeroNome}>
               Defesa
             </Titulo>
             {mestre ? (
-              <Passo rotulo="defesa" valor={f.defesa} max={20} mudar={(v) => void editar('defesa', v)} />
+              <Passo
+                rotulo="defesa"
+                valor={f.defesa}
+                min={DEFESA_MIN}
+                max={DEFESA_MAX}
+                sinal
+                mudar={(v) => void editar('defesa', v)}
+              />
             ) : (
-              <span className={s.numeroValor}>{f.defesa}</span>
+              <Numero className={s.numeroValor} valor={f.defesa} sinal />
             )}
           </div>
         </div>
@@ -719,7 +730,7 @@ function Habilidades({
                   <strong>{h.nome}</strong>
                   <br />
                   {cabecalho(h)}
-                  {pode && bloqueio && <span className={s.erro}> {bloqueio}</span>}
+                  {pode && bloqueio && <span className={s.selo}>{bloqueio}</span>}
                   <span className={s.habilidadeTexto}>
                     <TextoLivro>{h.texto}</TextoLivro>
                   </span>
