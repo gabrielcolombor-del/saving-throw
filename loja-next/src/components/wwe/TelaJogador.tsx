@@ -1,6 +1,6 @@
 'use client';
 
-import { useState } from 'react';
+import { useEffect, useRef, useState, type FormEvent } from 'react';
 import { classePorId } from '@/lib/wwe/classes';
 import {
   ANTECEDENTES,
@@ -15,6 +15,7 @@ import {
   type Distribuicao,
   type EstadoJogador,
   type FichaCompleta,
+  type Pedido,
   type PermissaoId,
 } from '@/lib/wwe/regras';
 import { Dependentes } from './Dependentes';
@@ -25,7 +26,10 @@ import s from './wwe.module.css';
 
 export function TelaJogador({ estado, agir, sair }: { estado: EstadoJogador; agir: Agir; sair?: () => void }) {
   const { ficha, permissoes } = estado;
-  const pode = (p: PermissaoId) => permissoes[p];
+  // Tudo fica liberado para marcar: o que depende do mestre vira pedido no servidor.
+  // A loja é a exceção: só aparece quando o mestre abre.
+  const pode = (p: PermissaoId) => (p === 'compras' ? permissoes.compras : true);
+  const [senhaAberta, setSenhaAberta] = useState(false);
   const [aba, setAba] = useState<'ficha' | 'dependentes' | 'diario'>('ficha');
   const dependentes = dependentesDa(ficha);
 
@@ -70,10 +74,19 @@ export function TelaJogador({ estado, agir, sair }: { estado: EstadoJogador; agi
           )}
         </div>
         <aside className={s.lateral}>
+          <MeusPedidos pedidos={estado.pedidos} />
           <Pontos ficha={ficha} agir={agir} pode />
-          <Evolucao ficha={ficha} agir={agir} pode={pode('evoluir')} anotarXp />
+          <Evolucao ficha={ficha} agir={agir} pode anotarXp />
+          {sair && (
+            <button type="button" className={s.ligacao} onClick={() => setSenhaAberta(true)}>
+              <i className="fa-solid fa-key" aria-hidden /> Trocar minha senha
+            </button>
+          )}
         </aside>
       </div>
+      {sair && (estado.trocarSenha || senhaAberta) && (
+        <TrocarSenha primeiro={estado.trocarSenha} agir={agir} fechar={() => setSenhaAberta(false)} />
+      )}
     </>
   );
 }
@@ -292,5 +305,114 @@ function Evolucao({
         )}
       </div>
     </Quadro>
+  );
+}
+
+/** O que o jogador marcou e ainda espera o mestre (e as respostas dos últimos minutos). */
+function MeusPedidos({ pedidos }: { pedidos: Pedido[] }) {
+  if (!pedidos.length) return null;
+  const selo = { pendente: 'Esperando', aprovado: 'Liberado', recusado: 'Recusado' } as const;
+  return (
+    <Quadro titulo="Pedidos ao mestre" moldura="bilhete">
+      <ul className={s.meusPedidos}>
+        {pedidos.map((p) => (
+          <li key={p.id} className={s.meuPedido} data-situacao={p.situacao}>
+            <span className={s.meuPedidoSelo}>{selo[p.situacao]}</span>
+            <span>{p.resumo}</span>
+          </li>
+        ))}
+      </ul>
+    </Quadro>
+  );
+}
+
+/** Primeiro acesso: convite para trocar a senha que o mestre passou por uma só do jogador. */
+function TrocarSenha({ primeiro, agir, fechar }: { primeiro: boolean; agir: Agir; fechar: () => void }) {
+  const janela = useRef<HTMLDialogElement>(null);
+  const [senha, setSenha] = useState('');
+  const [repetida, setRepetida] = useState('');
+  const [enviando, setEnviando] = useState(false);
+
+  useEffect(() => {
+    const d = janela.current;
+    if (d && !d.open) d.showModal();
+  }, []);
+
+  const depois = async () => {
+    if (primeiro) await agir('minhaSenha', { pular: true });
+    fechar();
+  };
+  const salvar = async (e: FormEvent) => {
+    e.preventDefault();
+    setEnviando(true);
+    if (await agir('minhaSenha', { senha })) fechar();
+    setEnviando(false);
+  };
+  const curta = senha.length > 0 && senha.length < 6;
+  const diferente = repetida.length > 0 && senha !== repetida;
+
+  return (
+    <dialog
+      ref={janela}
+      className={s.loja}
+      aria-label="Trocar senha"
+      onCancel={(e) => {
+        e.preventDefault();
+        void depois();
+      }}
+    >
+      <form className={s.lojaCaixa} onSubmit={salvar}>
+        <div className={s.lojaTopo}>
+          <div className={s.lojaCabeca}>
+            <Titulo nivel="h2" className={s.lojaTitulo}>
+              {primeiro ? 'Bem-vindo a mesa' : 'Trocar senha'}
+            </Titulo>
+            <span className={s.apoio}>
+              {primeiro
+                ? 'Você entrou com a senha do mestre. Escolha uma só sua.'
+                : 'A senha nova vale a partir do próximo login.'}
+            </span>
+          </div>
+        </div>
+        <div className={cx(s.pilha, s.senhaCorpo)}>
+          <label className={s.campo}>
+            <span className={s.rotulo}>Senha nova</span>
+            <input
+              className={s.entrada}
+              type="password"
+              autoComplete="new-password"
+              value={senha}
+              onChange={(e) => setSenha(e.target.value)}
+              minLength={6}
+              maxLength={60}
+              required
+              autoFocus
+            />
+            {curta && <span className={s.apoio}>Pelo menos 6 caracteres.</span>}
+          </label>
+          <label className={s.campo}>
+            <span className={s.rotulo}>Repita a senha</span>
+            <input
+              className={s.entrada}
+              type="password"
+              autoComplete="new-password"
+              value={repetida}
+              onChange={(e) => setRepetida(e.target.value)}
+              maxLength={60}
+              required
+            />
+            {diferente && <span className={s.apoio}>As duas não batem.</span>}
+          </label>
+          <div className={cx(s.linha, s.entre)}>
+            <button type="button" className={s.ligacao} onClick={() => void depois()}>
+              {primeiro ? 'Agora não' : 'Cancelar'}
+            </button>
+            <button className={s.botao} disabled={enviando || senha.length < 6 || senha !== repetida}>
+              Salvar senha
+            </button>
+          </div>
+        </div>
+      </form>
+    </dialog>
   );
 }

@@ -2380,3 +2380,125 @@ button.pericia:active {
   display: grid;
   gap: 0.45rem;
 }
+
+/* ---------- Avisos, pedidos ao mestre e senha ---------- */
+.faixaAviso {
+  border-left-color: #c9a25a;
+  background: var(--sangue);
+}
+.pedidos {
+  position: fixed;
+  right: 1rem;
+  bottom: calc(1rem + env(safe-area-inset-bottom));
+  z-index: 65;
+  width: min(24rem, calc(100% - 2rem));
+  max-height: min(70dvh, 34rem);
+  display: flex;
+  flex-direction: column;
+  border-radius: 8px;
+  background-color: var(--papel);
+  background-image: var(--grao);
+  background-size: 240px;
+  box-shadow:
+    0 0 0 3px var(--sangue),
+    0 0 0 5px rgb(236 208 189 / 0.7),
+    0 0 0 7px var(--sangue),
+    0 24px 48px -16px rgb(30 4 6 / 0.75);
+  overflow: hidden;
+  animation: telegrama 0.5s var(--mola) both;
+}
+.pedidosTopo {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  padding: 0.7rem 1rem;
+  background: var(--sangue);
+  color: var(--papel);
+}
+.pedidosTopo .botaoMini {
+  color: var(--papel);
+}
+.pedidosTitulo {
+  font-size: 1.5rem;
+  color: var(--papel);
+}
+.pedidosLista {
+  list-style: none;
+  margin: 0;
+  padding: 0.4rem 1rem 0.8rem;
+  overflow-y: auto;
+  display: grid;
+}
+.pedido {
+  display: grid;
+  gap: 0.35rem;
+  padding: 0.7rem 0;
+  border-bottom: 1px dashed var(--linha);
+  animation: aparecer 0.3s ease both;
+}
+.pedido:last-child {
+  border-bottom: 0;
+}
+.pedidoBotoes {
+  display: flex;
+  gap: 0.5rem;
+  flex-wrap: wrap;
+}
+.pedidosSelo {
+  position: fixed;
+  right: 1rem;
+  bottom: calc(1rem + env(safe-area-inset-bottom));
+  z-index: 65;
+  box-shadow: 0 10px 24px -8px rgb(30 4 6 / 0.7);
+  animation: telegrama 0.5s var(--mola) both;
+}
+.meusPedidos {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  display: grid;
+  gap: 0.55rem;
+}
+.meuPedido {
+  display: grid;
+  gap: 0.2rem;
+  font-size: 0.95rem;
+}
+.meuPedidoSelo {
+  justify-self: start;
+  padding: 0 0.45rem;
+  border: 1.5px solid currentColor;
+  border-radius: 3px;
+  font-size: 0.75rem;
+  font-weight: 700;
+  letter-spacing: 0.06em;
+  text-transform: uppercase;
+  transform: rotate(-2deg);
+  color: var(--tinta-2);
+}
+.meuPedido[data-situacao='aprovado'] .meuPedidoSelo {
+  color: #2f6b3a;
+}
+.meuPedido[data-situacao='recusado'] .meuPedidoSelo {
+  color: var(--sangue-vivo);
+}
+.contaSenha {
+  grid-column: 1 / -1;
+  display: flex;
+  flex-wrap: wrap;
+  align-items: end;
+  gap: 0.75rem;
+}
+.contaSenha .campo {
+  flex: 1 1 14rem;
+}
+.senhaCorpo {
+  padding: 1.1rem 1.25rem 1.25rem;
+}
+@media (max-width: 45.99rem) {
+  .pedidos,
+  .pedidosSelo {
+    right: 0.75rem;
+    bottom: calc(5.2rem + env(safe-area-inset-bottom));
+  }
+}

@@ -466,7 +466,7 @@ function Pericias({
         </p>
         {treinar && !mestre && (
           <p className={s.apoio}>
-            O mestre liberou o treino: toque numa Perícia para treiná-la, ou numa que você já tem para virar Mestre (nível
+            Toque numa Perícia para treiná-la, ou numa que você já tem para virar Mestre (nível
             5+). Treinar leva 4 semanas, um professor e $50.
           </p>
         )}

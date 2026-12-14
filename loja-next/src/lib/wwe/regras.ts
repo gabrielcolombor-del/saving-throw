@@ -61,7 +61,8 @@ export const NIVEIS_CONTATO = [
 ] as const;
 
 /**
- * O que o mestre libera para os jogadores. Fora daqui o jogador faz sozinho:
+ * O que passa pelo mestre. Desligado, o jogador marca e vira um pedido que o mestre aprova ou recusa;
+ * ligado, entra direto. Fora daqui o jogador faz sozinho:
  * XP, Esperança, Cartas de Sina, Vida, Dor, usos de Habilidade, tudo da montaria e as anotações.
  */
 export const PERMISSOES = [
@@ -73,6 +74,29 @@ export const PERMISSOES = [
 ] as const;
 export type PermissaoId = (typeof PERMISSOES)[number]['id'];
 export type Permissoes = Record<PermissaoId, boolean>;
+
+/** Ações do jogador que dependem do mestre e a permissão de cada uma. */
+export const PERMISSAO_DA_ACAO: Record<string, PermissaoId> = {
+  itens: 'inventario',
+  armas: 'inventario',
+  contatos: 'inventario',
+  dinheiro: 'dinheiro',
+  transferir: 'dinheiro',
+  comprar: 'compras',
+  habilidade: 'habilidades',
+  pericia: 'evoluir',
+  evoluir: 'evoluir',
+};
+
+/** Algo que o jogador marcou e espera o mestre. */
+export type Pedido = {
+  id: number;
+  fichaId: string;
+  nome: string;
+  resumo: string;
+  situacao: 'pendente' | 'aprovado' | 'recusado';
+  quando: string;
+};
 
 export type Item = { nome: string; espaco: string };
 export type Arma = { nome: string; espaco: string; dano: string };
@@ -159,11 +183,17 @@ export type EstadoJogador = {
   diario: EntradaDiario[];
   /** Muda quando o mestre troca o mapa (0 = sem mapa). */
   mapaVersao: number;
+  /** Pedidos dele ainda abertos ou respondidos há pouco. */
+  pedidos: Pedido[];
+  /** Primeiro acesso (ou senha nova do mestre): oferecer a troca de senha. */
+  trocarSenha: boolean;
 };
 export type EstadoMestre = {
   papel: 'mestre';
   fichas: FichaCompleta[];
   permissoes: Permissoes;
+  /** Pedidos dos jogadores esperando resposta. */
+  pedidos: Pedido[];
   registros: Registro[];
   contas: Conta[];
   diario: EntradaDiario[];
