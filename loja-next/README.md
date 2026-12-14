@@ -60,6 +60,9 @@ scripts/
 - `src/lib/wwe/`: `classes.ts` (textos do livro), `regras.ts` (contas e dados, usado também nas telas),
   `mesa.ts` (banco e ações, com as permissões) e `sessao.ts` (cookie). Telas em `src/components/wwe/`.
 - Títulos usam a Windlass, que não tem acentos: use sempre o componente `Titulo`.
+- Regras seguem o livro revisado (`WWE/revisado/livro_de_regras_2d6.md`): subir de nível custa 10 × nível
+  e zera o XP; o nível dá os bônus da seção 8 (Vida, Atributo ou Antecedente) e 1 Habilidade.
+- Dinheiro, itens, armas, contatos, Perícias e níveis entram sozinhos no Diário da Mesa.
 
 ## Rodando
 

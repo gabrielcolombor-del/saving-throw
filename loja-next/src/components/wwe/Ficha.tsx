@@ -1,5 +1,6 @@
 'use client';
 
+import { useState } from 'react';
 import { classePorId } from '@/lib/wwe/classes';
 import {
   ANTECEDENTES,
@@ -8,6 +9,8 @@ import {
   FIDELIDADE,
   MAX_ANTECEDENTE,
   MAX_DOR,
+  NIVEIS_CONTATO,
+  PERICIAS,
   maxAcoes,
   maxMovimentos,
   maxVida,
@@ -15,6 +18,7 @@ import {
   movimentosDaFicha,
   semAcento,
   type Arma,
+  type Contato,
   type FichaCompleta,
   type Item,
   type PermissaoId,
@@ -141,50 +145,49 @@ export function Ficha({
         </Quadro>
       </div>
 
-      <div className={s.fichaMetade}>
-        <Quadro titulo="Combate">
-          <div className={s.numeros}>
-            <div className={s.numero}>
-              <Titulo nivel="h3" className={s.numeroNome}>
-                Movimentos
-              </Titulo>
-              <span className={s.numeroValor}>{maxMovimentos(f)}</span>
-            </div>
-            <div className={s.numero}>
-              <Titulo nivel="h3" className={s.numeroNome}>
-                Ações de combate
-              </Titulo>
-              <span className={s.numeroValor}>{maxAcoes(f)}</span>
-            </div>
-            <div className={s.numero}>
-              <Titulo nivel="h3" className={s.numeroNome}>
-                Defesa
-              </Titulo>
-              {mestre ? (
-                <Passo rotulo="defesa" valor={f.defesa} max={20} mudar={(v) => void editar('defesa', v)} />
-              ) : (
-                <span className={s.numeroValor}>{f.defesa}</span>
-              )}
-            </div>
+      <Pericias ficha={f} mestre={mestre} alternar={(nome) => void editar('pericia', nome)} />
+
+      <Quadro titulo="Combate">
+        <div className={s.numeros}>
+          <div className={s.numero}>
+            <Titulo nivel="h3" className={s.numeroNome}>
+              Movimentos
+            </Titulo>
+            <span className={s.numeroValor}>{maxMovimentos(f)}</span>
           </div>
-        </Quadro>
+          <div className={s.numero}>
+            <Titulo nivel="h3" className={s.numeroNome}>
+              Ações de combate
+            </Titulo>
+            <span className={s.numeroValor}>{maxAcoes(f)}</span>
+          </div>
+          <div className={s.numero}>
+            <Titulo nivel="h3" className={s.numeroNome}>
+              Defesa
+            </Titulo>
+            {mestre ? (
+              <Passo rotulo="defesa" valor={f.defesa} max={20} mudar={(v) => void editar('defesa', v)} />
+            ) : (
+              <span className={s.numeroValor}>{f.defesa}</span>
+            )}
+          </div>
+        </div>
+      </Quadro>
 
-        <Quadro titulo="Círculos de vida">
-          <Circulos
-            rotulo="Círculos de vida"
-            icone="fa-skull"
-            marcados={f.vida}
-            max={maxVida(f)}
-            mudar={marcar('vida')}
-          />
-          <p className={vidaCheia ? s.erro : s.apoio} style={{ marginTop: '0.75rem' }}>
-            {vidaCheia
-              ? 'Estado crítico: hora do Teste de Morte.'
-              : 'Marque um por ferimento letal, como tiros e cortes profundos.'}
-          </p>
-        </Quadro>
-      </div>
-
+      <Quadro titulo="Círculos de vida">
+        <Circulos
+          rotulo="Círculos de vida"
+          icone="fa-skull"
+          marcados={f.vida}
+          max={maxVida(f)}
+          mudar={marcar('vida')}
+        />
+        <p className={vidaCheia ? s.erro : s.apoio} style={{ marginTop: '0.75rem' }}>
+          {vidaCheia
+            ? 'Estado crítico: hora do Teste de Morte.'
+            : 'Marque um por ferimento letal, como tiros e cortes profundos.'}
+        </p>
+      </Quadro>
       <Quadro titulo="Círculos de dor">
         <Circulos
           rotulo="Círculos de dor"
@@ -347,6 +350,14 @@ export function Ficha({
         </Quadro>
       </div>
 
+      <Dinheiro ficha={f} pode={podeEscrever} agir={agir} />
+
+      <Contatos
+        contatos={f.contatos}
+        mestre={mestre}
+        salvar={podeEscrever ? (valor) => agir('contatos', { valor }) : undefined}
+      />
+
       <Quadro titulo="Anotações">
         <Texto
           rotulo="Anotações"
@@ -422,6 +433,218 @@ function Tabela<T extends Record<string, string>>({
           Adicionar {titulo === 'Armas' ? 'arma' : 'item'}
         </button>
       )}
+    </Quadro>
+  );
+}
+
+/** Perícias: o jogador vê as suas; o mestre marca (treinada → Mestre ★ → nenhuma). */
+function Pericias({
+  ficha: f,
+  mestre,
+  alternar,
+}: {
+  ficha: FichaCompleta;
+  mestre: boolean;
+  alternar: (nome: string) => void;
+}) {
+  const estado = (nome: string) => f.pericias.find((p) => p.nome === nome);
+  return (
+    <Quadro titulo="Perícias">
+      <div className={s.pilha}>
+        <p className={s.apoio}>
+          Perícia que se aplica ao teste soma +1 por cima do Antecedente (só uma por teste). Mestre ★: +1 e uma
+          Vantagem grátis por sessão.
+        </p>
+        {mestre ? (
+          PERICIAS.map((g) => (
+            <div key={g.grupo}>
+              <span className={s.rotulo}>{g.grupo}</span>
+              <div className={s.pericias}>
+                {g.nomes.map((nome) => {
+                  const p = estado(nome);
+                  return (
+                    <button
+                      key={nome}
+                      type="button"
+                      className={s.pericia}
+                      aria-pressed={!!p}
+                      title="Clique para marcar: treinada, Mestre ★, nenhuma"
+                      onClick={() => alternar(nome)}
+                    >
+                      {nome}
+                      {p?.mestre && ' ★'}
+                    </button>
+                  );
+                })}
+              </div>
+            </div>
+          ))
+        ) : f.pericias.length > 0 ? (
+          <div className={s.pericias}>
+            {f.pericias.map((p) => (
+              <span key={p.nome} className={s.pericia} aria-pressed>
+                {p.nome}
+                {p.mestre && ' ★'}
+              </span>
+            ))}
+          </div>
+        ) : (
+          <p className={s.apoio}>Nenhuma Perícia ainda. O mestre marca as suas iniciais e as que você treinar.</p>
+        )}
+      </div>
+    </Quadro>
+  );
+}
+
+/** Dinheiro: toda entrada e saída pede um motivo e vai para o Diário da Mesa. */
+function Dinheiro({ ficha: f, pode, agir }: { ficha: FichaCompleta; pode: boolean; agir: Agir }) {
+  const [valor, setValor] = useState('');
+  const [motivo, setMotivo] = useState('');
+  const n = Math.trunc(Number(valor));
+  const ok = n > 0 && motivo.trim().length > 0;
+  const mover = async (sinal: 1 | -1) => {
+    if (await agir('dinheiro', { valor: sinal * n, motivo })) {
+      setValor('');
+      setMotivo('');
+    }
+  };
+  return (
+    <Quadro titulo="Dinheiro" extra={<span className={s.dinheiro}>${f.dinheiro}</span>}>
+      {pode ? (
+        <div className={s.pilha}>
+          <div className={s.dinheiroLinha}>
+            <label className={s.campo}>
+              <span className={s.rotulo}>Quanto ($)</span>
+              <input
+                className={s.entrada}
+                inputMode="numeric"
+                value={valor}
+                onChange={(e) => setValor(e.target.value.replace(/\D/g, '').slice(0, 6))}
+              />
+            </label>
+            <label className={s.campo}>
+              <span className={s.rotulo}>Motivo</span>
+              <input
+                className={s.entrada}
+                value={motivo}
+                maxLength={120}
+                placeholder="Recompensa, munição, quarto no hotel..."
+                onChange={(e) => setMotivo(e.target.value)}
+              />
+            </label>
+          </div>
+          <div className={s.linha}>
+            <button type="button" className={s.botao} disabled={!ok} onClick={() => void mover(1)}>
+              Receber
+            </button>
+            <button
+              type="button"
+              className={cx(s.botao, s.botaoClaro)}
+              disabled={!ok || n > f.dinheiro}
+              onClick={() => void mover(-1)}
+            >
+              Gastar
+            </button>
+          </div>
+          <p className={s.apoio}>Cada entrada e saída fica anotada no Diário da Mesa.</p>
+        </div>
+      ) : (
+        <p className={s.apoio}>O mestre liberou só a leitura agora.</p>
+      )}
+    </Quadro>
+  );
+}
+
+/** Contatos com nível 1 a 3. O jogador anota; só o mestre muda o nível. */
+function Contatos({
+  contatos,
+  mestre,
+  salvar,
+}: {
+  contatos: Contato[];
+  mestre: boolean;
+  salvar?: (c: Contato[]) => Promise<boolean>;
+}) {
+  const trocar = (i: number, mudanca: Partial<Contato>) =>
+    salvar?.(contatos.map((c, j) => (j === i ? { ...c, ...mudanca } : c)));
+  return (
+    <Quadro titulo="Contatos">
+      <div className={s.pilha}>
+        <ol className={s.efeitos}>
+          {NIVEIS_CONTATO.map(([nome, texto], i) => (
+            <li key={nome}>
+              <strong>
+                {i + 1}. {nome}
+              </strong>
+              <span>{texto}</span>
+            </li>
+          ))}
+        </ol>
+        {contatos.length === 0 && <p className={s.apoio}>Nenhum contato ainda.</p>}
+        {contatos.map((c, i) => (
+          <div key={i} className={s.contato}>
+            <Texto
+              rotulo="Nome"
+              mostrarRotulo
+              valor={c.nome}
+              disabled={!salvar}
+              maxLength={80}
+              salvar={async (v) => trocar(i, { nome: v })}
+            />
+            <Texto
+              rotulo="Quem é e onde vive"
+              mostrarRotulo
+              valor={c.quem}
+              disabled={!salvar}
+              maxLength={160}
+              salvar={async (v) => trocar(i, { quem: v })}
+            />
+            <Texto
+              rotulo="O que um deve ao outro"
+              mostrarRotulo
+              valor={c.deve}
+              disabled={!salvar}
+              maxLength={160}
+              salvar={async (v) => trocar(i, { deve: v })}
+            />
+            <div className={s.campo}>
+              <span className={s.rotulo}>Nível</span>
+              {mestre ? (
+                <Passo
+                  rotulo={`nível de ${c.nome || 'contato'}`}
+                  valor={c.nivel}
+                  min={1}
+                  max={NIVEIS_CONTATO.length}
+                  mudar={(v) => void trocar(i, { nivel: v })}
+                />
+              ) : (
+                <strong>
+                  {c.nivel} · {NIVEIS_CONTATO[c.nivel - 1]?.[0]}
+                </strong>
+              )}
+            </div>
+            {salvar && (
+              <button
+                type="button"
+                className={s.botaoMini}
+                aria-label={`Remover ${c.nome || 'contato'}`}
+                onClick={() => void salvar(contatos.filter((_, j) => j !== i))}
+              >
+                <i className="fa-solid fa-xmark" aria-hidden />
+              </button>
+            )}
+          </div>
+        ))}
+        {salvar && (
+          <button
+            type="button"
+            className={cx(s.botao, s.botaoClaro)}
+            onClick={() => void salvar([...contatos, { nome: '', quem: '', deve: '', nivel: 1 }])}
+          >
+            Adicionar contato
+          </button>
+        )}
+      </div>
     </Quadro>
   );
 }

@@ -768,3 +768,51 @@ textarea.entrada {
   color: var(--papel);
   border-radius: 4px;
 }
+
+/* ---------- Perícias, dinheiro e contatos ---------- */
+
+.pericias {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.4rem;
+  margin-top: 0.35rem;
+}
+.pericia {
+  padding: 0.35rem 0.7rem;
+  border: 1.5px dotted var(--linha);
+  border-radius: 999px;
+  background: transparent;
+  color: inherit;
+  font: inherit;
+  font-size: 0.95rem;
+}
+button.pericia {
+  cursor: pointer;
+  min-height: 2.2rem;
+}
+.pericia[aria-pressed='true'] {
+  border-style: solid;
+  border-color: var(--sangue);
+  background: var(--rosa);
+}
+.dinheiro {
+  font-size: 1.6rem;
+  font-weight: 700;
+}
+.dinheiroLinha {
+  display: grid;
+  gap: 0.8rem;
+  grid-template-columns: minmax(0, 7rem) minmax(0, 1fr);
+}
+.contato {
+  display: grid;
+  gap: 0.6rem;
+  align-items: end;
+  padding-bottom: 0.9rem;
+  border-bottom: 1px solid var(--linha);
+}
+@media (min-width: 46rem) {
+  .contato {
+    grid-template-columns: minmax(0, 1fr) minmax(0, 1.4fr) minmax(0, 1.4fr) auto 2rem;
+  }
+}

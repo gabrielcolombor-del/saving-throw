@@ -5,8 +5,11 @@ import { classePorId } from '@/lib/wwe/classes';
 import {
   ANTECEDENTES,
   ATRIBUTOS,
+  MAX_ANTECEDENTE,
   MAX_ANTECEDENTE_INICIAL,
+  bonusDoNivel,
   custoNivel,
+  descreverBonus,
   movimentosDisponiveis,
   pontosRestantes,
   type Distribuicao,
@@ -192,9 +195,16 @@ function Evolucao({
   anotarXp: boolean;
 }) {
   const [escolha, setEscolha] = useState('');
+  const [atributo, setAtributo] = useState('');
+  const [antecedente, setAntecedente] = useState('');
   const custo = custoNivel(ficha.nivel);
   const liberado = pode && !ficha.criacao && ficha.xp >= custo;
   const opcoes = movimentosDisponiveis(ficha);
+  const bonus = bonusDoNivel(ficha.nivel + 1);
+  const completo =
+    (opcoes.length === 0 || opcoes.some((m) => m.id === escolha)) &&
+    (!bonus.atributo || !!atributo) &&
+    (!bonus.antecedente || !!antecedente);
 
   return (
     <Quadro titulo={`Nível ${ficha.nivel}`} extra={<span>{`${ficha.xp} de ${custo} XP`}</span>}>
@@ -205,16 +215,46 @@ function Evolucao({
             <Passo rotulo="XP" valor={ficha.xp} mudar={(valor) => void agir('pontos', { campo: 'xp', valor })} />
           </div>
         )}
+        <p className={s.apoio}>
+          No nível {ficha.nivel + 1}: {descreverBonus(ficha, ficha.nivel + 1)}. Atributo e Habilidade novos só
+          entram quando você tem o XP.
+        </p>
         {!liberado && (
           <p className={s.apoio}>
             {ficha.xp >= custo
               ? 'XP suficiente. O mestre libera a evolução quando for a hora.'
-              : 'Anote 1 XP a cada falha num teste.'}
+              : `Faltam ${custo - ficha.xp} XP. Anote 1 XP a cada falha num teste e no fim da sessão.`}
           </p>
         )}
         {liberado && (
           <>
-            <p>Escolha o movimento que você aprende:</p>
+            {bonus.atributo > 0 && (
+              <label className={s.campo}>
+                <span className={s.rotulo}>Atributo que sobe</span>
+                <select className={s.entrada} value={atributo} onChange={(e) => setAtributo(e.target.value)}>
+                  <option value="">Escolha</option>
+                  {ATRIBUTOS.map((a) => (
+                    <option key={a.id} value={a.id}>
+                      {a.nome} ({ficha.atributos[a.id]} → {ficha.atributos[a.id] + 1})
+                    </option>
+                  ))}
+                </select>
+              </label>
+            )}
+            {bonus.antecedente > 0 && (
+              <label className={s.campo}>
+                <span className={s.rotulo}>Antecedente que sobe</span>
+                <select className={s.entrada} value={antecedente} onChange={(e) => setAntecedente(e.target.value)}>
+                  <option value="">Escolha</option>
+                  {ANTECEDENTES.filter((a) => ficha.antecedentes[a.id] < MAX_ANTECEDENTE).map((a) => (
+                    <option key={a.id} value={a.id}>
+                      {a.nome} ({ficha.antecedentes[a.id]} → {ficha.antecedentes[a.id] + 1})
+                    </option>
+                  ))}
+                </select>
+              </label>
+            )}
+            {opcoes.length > 0 && <p>Escolha a Habilidade que você aprende:</p>}
             {opcoes.map((m) => (
               <button
                 key={m.id}
@@ -232,12 +272,16 @@ function Evolucao({
             <button
               type="button"
               className={cx(s.botao, s.botaoLargo)}
-              disabled={opcoes.length > 0 && !opcoes.some((m) => m.id === escolha)}
+              disabled={!completo}
               onClick={async () => {
-                if (await agir('evoluir', { movimento: escolha })) setEscolha('');
+                if (await agir('evoluir', { movimento: escolha, atributo, antecedente })) {
+                  setEscolha('');
+                  setAtributo('');
+                  setAntecedente('');
+                }
               }}
             >
-              Subir para o nível {ficha.nivel + 1}
+              Gastar {custo} XP e subir para o nível {ficha.nivel + 1}
             </button>
           </>
         )}
