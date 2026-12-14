@@ -44,6 +44,22 @@ export const FIDELIDADE = [
   'Ganha +1 ponto em um dos dois Atributos à sua escolha.',
 ] as const;
 
+/** Perícias da época das ferrovias (livro revisado, seção 2, Passo 4b). */
+export const PERICIAS = [
+  { grupo: 'Armas', nomes: ['Armas Curtas', 'Armas Longas', 'Espingardas', 'Armas Brancas', 'Arco e Arremesso', 'Dinamite e Pólvora'] },
+  { grupo: 'Ferrovia e progresso', nomes: ['Locomotivas e Caldeiras', 'Construção de Ferrovias', 'Telégrafo e Código Morse', 'Fotografia'] },
+  { grupo: 'Ofícios do Oeste', nomes: ['Condução de Gado', 'Doma de Cavalos', 'Mineração e Garimpo', 'Caça e Peles', 'Barcos a Vapor'] },
+  { grupo: 'Cidade e sociedade', nomes: ['Bancos e Títulos', 'Lei e Recompensas', 'Jogos de Azar', 'Falsificação', 'Remédios e Químicos'] },
+] as const;
+export const TODAS_PERICIAS: readonly string[] = PERICIAS.flatMap((g) => g.nomes);
+
+/** Nível do contato: até onde ele vai por você. */
+export const NIVEIS_CONTATO = [
+  ['Conhecido', 'Passa informação simples, mas cobra por qualquer favor.'],
+  ['Amigo', 'Ajuda com favores pequenos e corre riscos pequenos por você.'],
+  ['Leal', 'Arrisca a pele, esconde você da lei, empresta o que tem.'],
+] as const;
+
 /** O que os jogadores podem fazer sozinhos; o mestre liga e desliga cada uma. */
 export const PERMISSOES = [
   { id: 'condicoes', nome: 'Marcar dor, vida e recursos', dica: 'Círculos de dor e vida, montaria e usos de habilidade.' },
@@ -57,6 +73,9 @@ export type Permissoes = Record<PermissaoId, boolean>;
 export type Item = { nome: string; espaco: string };
 export type Arma = { nome: string; espaco: string; dano: string };
 export type Recurso = { id: string; nome: string; usado: number; max: number };
+/** Perícia treinada; `mestre` = Mestre ★ (+1 e uma Vantagem grátis por sessão). */
+export type Pericia = { nome: string; mestre: boolean };
+export type Contato = { nome: string; quem: string; deve: string; nivel: number };
 
 export type Ficha = {
   nome: string;
@@ -68,6 +87,9 @@ export type Ficha = {
   criacao: boolean;
   atributos: Record<AtributoId, number>;
   antecedentes: Record<AntecedenteId, number>;
+  pericias: Pericia[];
+  /** Círculos de Vida ganhos ao subir de nível (somam aos 6 + Físico). */
+  vidaExtra: number;
   /** Círculos riscados (não os restantes), como na ficha de papel */
   dor: number;
   vida: number;
@@ -81,6 +103,8 @@ export type Ficha = {
   itens: Item[];
   armas: Arma[];
   montaria: { nome: string; potencia: number; resistencia: number; fidelidade: number; dor: number; vida: number };
+  dinheiro: number;
+  contatos: Contato[];
   anotacoes: string;
 };
 
@@ -114,11 +138,35 @@ export const MAX_ANTECEDENTE_INICIAL = 2;
 export const MAX_ANTECEDENTE = 5;
 export const MAX_DOR = 6;
 
-export const maxVida = (f: Ficha) => 6 + f.atributos.fisico;
+export const maxVida = (f: Ficha) => 6 + f.atributos.fisico + (f.vidaExtra ?? 0);
 export const maxVidaMontaria = (f: Ficha) => 6 + f.montaria.resistencia;
 export const maxMovimentos = (f: Ficha) => 1 + f.atributos.velocidade;
 export const maxAcoes = (f: Ficha) => 1 + f.atributos.coragem;
-export const custoNivel = (nivel: number) => 6 + nivel * 2;
+/** XP para sair do nível atual (livro, seção 8). Ao subir, o XP volta a 0. */
+export const custoNivel = (nivel: number) => 10 * nivel;
+export const NIVEL_AVANCADAS = 5;
+
+/** O que se ganha ao chegar em cada nível, além de 1 Habilidade (tabela da seção 8). */
+export function bonusDoNivel(novo: number) {
+  const vida = novo === 6 ? 'tres' : [2, 4, 5].includes(novo) ? 'fisico' : null;
+  const atributo = novo >= 3 && novo <= 6 ? 1 : 0;
+  const antecedente = novo === 2 || novo >= 7 ? 1 : 0;
+  return { vida, atributo, antecedente } as const;
+}
+export const vidaGanha = (f: Ficha, novo: number) => {
+  const v = bonusDoNivel(novo).vida;
+  return v === 'tres' ? 3 : v === 'fisico' ? Math.max(1, f.atributos.fisico) : 0;
+};
+export function descreverBonus(f: Ficha, novo: number) {
+  const b = bonusDoNivel(novo);
+  const partes = [];
+  const vida = vidaGanha(f, novo);
+  if (vida) partes.push(`+${vida} Círculo${vida > 1 ? 's' : ''} de Vida`);
+  if (b.atributo) partes.push('+1 ponto de Atributo');
+  if (b.antecedente) partes.push('+1 ponto de Antecedente');
+  partes.push('1 Habilidade nova');
+  return partes.join(', ');
+}
 
 const soma = (o: Record<string, number>) => Object.values(o).reduce((a, b) => a + b, 0);
 
@@ -151,7 +199,7 @@ export function movimentosDaFicha(f: Ficha): Movimento[] {
 export function movimentosDisponiveis(f: Ficha): Movimento[] {
   const classe = classePorId(f.classe);
   if (!classe) return [];
-  const lista = f.nivel + 1 >= 6 ? [...classe.evolucao, ...classe.avancados] : classe.evolucao;
+  const lista = f.nivel + 1 >= NIVEL_AVANCADAS ? [...classe.evolucao, ...classe.avancados] : classe.evolucao;
   return lista.filter((m) => !f.aprendidos.includes(m.id) && (!m.exige || f.aprendidos.includes(m.exige)));
 }
 
@@ -189,6 +237,8 @@ export function fichaNova(nome: string, classe: string | null, criacao: boolean)
       tradicao: 0,
       violencia: 0,
     },
+    pericias: [],
+    vidaExtra: 0,
     dor: 0,
     vida: 0,
     defesa: 5,
@@ -200,6 +250,8 @@ export function fichaNova(nome: string, classe: string | null, criacao: boolean)
     itens: [],
     armas: [],
     montaria: { nome: '', potencia: 0, resistencia: 0, fidelidade: 0, dor: 0, vida: 0 },
+    dinheiro: 200,
+    contatos: [],
     anotacoes: '',
   };
   sincronizarRecursos(f);

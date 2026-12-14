@@ -10,7 +10,10 @@ import {
   MAX_ANTECEDENTE,
   MAX_ANTECEDENTE_INICIAL,
   MAX_DOR,
+  NIVEIS_CONTATO,
   PERMISSOES,
+  TODAS_PERICIAS,
+  bonusDoNivel,
   custoNivel,
   ehAntecedente,
   ehAtributo,
@@ -20,7 +23,9 @@ import {
   movimentosDisponiveis,
   pontosRestantes,
   sincronizarRecursos,
+  vidaGanha,
   type Arma,
+  type Contato,
   type Distribuicao,
   type Estado,
   type Ficha,
@@ -218,6 +223,18 @@ const lista = (v: unknown, max: number): Corpo[] => {
 const registrar = (c: PoolClient, textoReg: string, secreto: boolean) =>
   c.query('INSERT INTO wwe_registros (texto, secreto) VALUES ($1, $2)', [textoReg, secreto]);
 
+/** Compara duas listas pelo nome e descreve o que entrou, saiu ou foi trocado (para o Diário). */
+function mudancas(antes: { nome: string }[], depois: { nome: string }[], coisa: string) {
+  const a = antes.map((x) => x.nome.trim()).filter(Boolean);
+  const d = depois.map((x) => x.nome.trim()).filter(Boolean);
+  const saiu = a.filter((n) => !d.includes(n));
+  const entrou = d.filter((n) => !a.includes(n));
+  if (saiu.length === 1 && entrou.length === 1) return [`trocou ${coisa} ${saiu[0]} por ${entrou[0]}`];
+  return [...entrou.map((n) => `ganhou ${coisa} ${n}`), ...saiu.map((n) => `perdeu ${coisa} ${n}`)];
+}
+
+const dinheiroTexto = (v: number) => `$${v}`;
+
 /** Ações sobre uma ficha. Jogador só alcança a própria; o mestre, qualquer uma. */
 async function acaoNaFicha(c: PoolClient, sessao: Sessao, tipo: string, corpo: Corpo) {
   const mestre = sessao.papel === 'mestre';
@@ -299,19 +316,71 @@ async function acaoNaFicha(c: PoolClient, sessao: Sessao, tipo: string, corpo: C
       break;
     }
 
-    case 'itens':
+    case 'itens': {
       exigir('inventario');
+      const antes = f.itens;
       f.itens = lista(corpo.valor, 40).map(
         (i): Item => ({ nome: texto(i.nome, 120), espaco: texto(i.espaco, 10) }),
       );
+      for (const m of mudancas(antes, f.itens, 'o item')) await registrar(c, `${f.nome} ${m}.`, !pj);
       break;
+    }
 
-    case 'armas':
+    case 'armas': {
       exigir('inventario');
+      const antes = f.armas;
       f.armas = lista(corpo.valor, 20).map(
         (a): Arma => ({ nome: texto(a.nome, 120), espaco: texto(a.espaco, 10), dano: texto(a.dano, 40) }),
       );
+      for (const m of mudancas(antes, f.armas, 'a arma')) await registrar(c, `${f.nome} ${m}.`, !pj);
       break;
+    }
+
+    case 'dinheiro': {
+      exigir('inventario');
+      const valor = inteiro(corpo.valor, -100000, 100000);
+      const motivo = texto(corpo.motivo ?? '', 120).trim();
+      if (!valor) throw new ErroMesa('Diga quanto entrou ou saiu.');
+      if (!motivo) throw new ErroMesa('Diga o motivo: ele vai para o Diário da Mesa.');
+      if (f.dinheiro + valor < 0) throw new ErroMesa(`Só há ${dinheiroTexto(f.dinheiro)} na ficha.`);
+      f.dinheiro += valor;
+      await registrar(
+        c,
+        `${f.nome} ${valor > 0 ? 'recebeu' : 'gastou'} ${dinheiroTexto(Math.abs(valor))} (${motivo}). Agora tem ${dinheiroTexto(f.dinheiro)}.`,
+        !pj,
+      );
+      break;
+    }
+
+    case 'contatos': {
+      exigir('inventario');
+      const antes = f.contatos;
+      f.contatos = lista(corpo.valor, 30).map(
+        (x): Contato => ({
+          nome: texto(x.nome, 80),
+          quem: texto(x.quem, 160),
+          deve: texto(x.deve, 160),
+          // Contato novo entra no Nível 1; só o mestre mexe no nível.
+          nivel: mestre ? inteiro(x.nivel, 1, NIVEIS_CONTATO.length) : 1,
+        }),
+      );
+      if (!mestre)
+        for (const novo of f.contatos) {
+          const velho = antes.find((v) => v.nome.trim() && v.nome.trim() === novo.nome.trim());
+          if (velho) novo.nivel = velho.nivel;
+        }
+      for (const m of mudancas(antes, f.contatos, 'o contato')) await registrar(c, `${f.nome} ${m}.`, !pj);
+      for (const novo of f.contatos) {
+        const velho = antes.find((v) => v.nome.trim() && v.nome.trim() === novo.nome.trim());
+        if (velho && velho.nivel !== novo.nivel)
+          await registrar(
+            c,
+            `O contato ${novo.nome} de ${f.nome} agora é ${NIVEIS_CONTATO[novo.nivel - 1][0]} (Nível ${novo.nivel}).`,
+            !pj,
+          );
+      }
+      break;
+    }
 
     case 'concluirCriacao': {
       if (!f.criacao) throw new ErroMesa('Os pontos desta ficha já foram distribuídos.', 409);
@@ -344,18 +413,43 @@ async function acaoNaFicha(c: PoolClient, sessao: Sessao, tipo: string, corpo: C
       if (f.criacao) throw new ErroMesa('Distribua os pontos iniciais antes de evoluir.');
       const custo = custoNivel(f.nivel);
       if (f.xp < custo) throw new ErroMesa(`Faltam ${custo - f.xp} XP para o próximo nível.`);
+      const novo = f.nivel + 1;
+      const bonus = bonusDoNivel(novo);
+      const ganhos: string[] = [];
+      const vida = vidaGanha(f, novo);
+      if (vida) {
+        f.vidaExtra += vida;
+        ganhos.push(`+${vida} de Vida`);
+      }
+      if (bonus.atributo) {
+        const a = ATRIBUTOS.find((x) => x.id === corpo.atributo);
+        if (!a) throw new ErroMesa('Escolha o Atributo que sobe neste nível.');
+        f.atributos[a.id] += 1;
+        ganhos.push(`+1 em ${a.nome}`);
+      }
+      if (bonus.antecedente) {
+        const a = ANTECEDENTES.find((x) => x.id === corpo.antecedente);
+        if (!a) throw new ErroMesa('Escolha o Antecedente que sobe neste nível.');
+        if (f.antecedentes[a.id] >= MAX_ANTECEDENTE) throw new ErroMesa(`${a.nome} já está no máximo.`);
+        f.antecedentes[a.id] += 1;
+        ganhos.push(`+1 em ${a.nome}`);
+      }
       const opcoes = movimentosDisponiveis(f);
       if (opcoes.length > 0) {
         const escolha = opcoes.find((m) => m.id === corpo.movimento);
-        if (!escolha) throw new ErroMesa('Escolha um movimento disponível para o seu nível.');
+        if (!escolha) throw new ErroMesa('Escolha uma Habilidade disponível para o seu nível.');
         f.aprendidos.push(escolha.id);
         sincronizarRecursos(f);
-        await registrar(c, `${f.nome} chegou ao nível ${f.nivel + 1} e aprendeu ${escolha.nome}.`, !pj);
-      } else {
-        await registrar(c, `${f.nome} chegou ao nível ${f.nivel + 1}.`, !pj);
+        ganhos.push(`aprendeu ${escolha.nome}`);
       }
-      f.xp -= custo;
-      f.nivel += 1;
+      await registrar(
+        c,
+        `${f.nome} gastou ${custo} XP e chegou ao nível ${novo}${ganhos.length ? `: ${ganhos.join(', ')}` : ''}.`,
+        !pj,
+      );
+      // Livro, seção 8: ao subir, o XP volta a 0.
+      f.xp = 0;
+      f.nivel = novo;
       break;
     }
 
@@ -374,6 +468,24 @@ async function acaoNaFicha(c: PoolClient, sessao: Sessao, tipo: string, corpo: C
       else if (campo === 'potencia' || campo === 'resistencia') f.montaria[campo] = inteiro(v, 0, 9);
       else if (campo === 'fidelidade') f.montaria.fidelidade = inteiro(v, 0, FIDELIDADE.length - 1);
       else if (campo === 'criacao') f.criacao = v === true;
+      else if (campo === 'pericia') {
+        // Ciclo: sem a Perícia → treinada → Mestre ★ → sem a Perícia.
+        const nome = TODAS_PERICIAS.find((x) => x === v);
+        if (!nome) throw new ErroMesa('Perícia inválida.');
+        const atual = f.pericias.find((x) => x.nome === nome);
+        let msg: string;
+        if (!atual) {
+          f.pericias.push({ nome, mestre: false });
+          msg = `${f.nome} treinou a Perícia ${nome}.`;
+        } else if (!atual.mestre) {
+          atual.mestre = true;
+          msg = `${f.nome} virou Mestre em ${nome}.`;
+        } else {
+          f.pericias = f.pericias.filter((x) => x.nome !== nome);
+          msg = `${f.nome} não tem mais a Perícia ${nome}.`;
+        }
+        await registrar(c, msg, !pj);
+      } else if (campo === 'vidaExtra') f.vidaExtra = inteiro(v, 0, 40);
       else if (campo === 'segredo')
         await c.query('UPDATE wwe_fichas SET segredo = $1 WHERE id = $2', [texto(v, 8000), id]);
       else if (campo === 'movimento') {
