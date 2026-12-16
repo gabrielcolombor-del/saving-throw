@@ -305,10 +305,52 @@ export function Admin() {
             var c = loadSaleCostDefaults();
             SALE_SAVED_COSTS.forEach(k => setSaleCost(k, c[k]));
             setSaleCost('frete', 0); setSaleCost('impressoes', 1);
+            ['valor', 'custo', 'frete'].forEach(k => { var el = document.getElementById('sale-simple-' + k); if (el) el.value = ''; });
+            setSaleMode('completa');
             renderSaleItems();
             updateSaleSummary();
             document.getElementById('modal-sale').classList.remove('hidden');
             loadSaleCatalog();
+        }
+
+        // Venda simplificada: só valor, custo de fabricação e frete. O bloco escondido fica desabilitado,
+        // para os campos obrigatórios dele não travarem o envio.
+        var saleMode = 'completa';
+        function setSaleMode(mode) {
+            saleMode = mode === 'simples' ? 'simples' : 'completa';
+            var simples = saleMode === 'simples';
+            var full = document.getElementById('sale-full');
+            var simple = document.getElementById('sale-simple');
+            full.disabled = simples; full.hidden = simples;
+            simple.disabled = !simples; simple.hidden = !simples;
+            var on = 'bg-black text-[#EBE3CB] border-black', off = 'bg-white text-zinc-500 border-zinc-300 hover:text-black';
+            [['completa', !simples], ['simples', simples]].forEach(([m, active]) => {
+                var b = document.getElementById('sale-mode-' + m);
+                if (!b) return;
+                b.setAttribute('aria-selected', String(active));
+                on.split(' ').forEach(c => b.classList.toggle(c, active));
+                off.split(' ').forEach(c => b.classList.toggle(c, !active));
+            });
+            if (simples) { updateSimpleSaleSummary(); document.getElementById('sale-simple-valor')?.focus(); }
+        }
+
+        function readSimpleSale() {
+            var num = (id) => Math.max(0, parseFloat(document.getElementById(id)?.value) || 0);
+            return { valor: num('sale-simple-valor'), custoFabricacao: num('sale-simple-custo'), frete: num('sale-simple-frete') };
+        }
+
+        function updateSimpleSaleSummary() {
+            var s = readSimpleSale();
+            var custo = s.custoFabricacao + s.frete;
+            var lucro = s.valor - custo;
+            var row = (label, v, cls) => `<div class="flex justify-between ${cls || ''}"><span>${label}</span><span>${brlFmt(v)}</span></div>`;
+            document.getElementById('sale-simple-summary').innerHTML = `
+                ${row('Valor da venda', s.valor, 'font-bold text-black')}
+                ${row('Custo de fabricação', s.custoFabricacao)}
+                ${row('Frete', s.frete)}
+                <div class="flex justify-between items-baseline border-t border-zinc-200 pt-1.5 mt-1.5 text-sm font-black ${lucro >= 0 ? 'text-emerald-700' : 'text-red-600'}">
+                    <span>Lucro</span><span>${brlFmt(lucro)}${s.valor > 0 ? ` <span class="text-[11px] font-bold">(${Math.round((lucro / s.valor) * 100)}%)</span>` : ''}</span>
+                </div>`;
         }
 
         function closeSaleModal() {
@@ -443,6 +485,28 @@ export function Admin() {
             var cliente = document.getElementById('modal-sale-client').value.trim();
             var telefone = document.getElementById('modal-sale-phone').value.trim();
             var canal = document.getElementById('modal-sale-canal').value;
+            if (saleMode === 'simples') {
+                var simples = readSimpleSale();
+                if (!(simples.valor > 0)) { alert('Informe o valor da venda.'); document.getElementById('sale-simple-valor')?.focus(); return; }
+                var sbtn = e.submitter;
+                try {
+                    if (sbtn) sbtn.disabled = true;
+                    var sres = await fetch('/api/admin/finance', {
+                        method: 'POST',
+                        headers: { 'Content-Type': 'application/json', 'Authorization': `Bearer ${token}` },
+                        body: JSON.stringify({ action: 'venda', cliente, telefone, simples: { canal, ...simples } })
+                    });
+                    if (sres.status === 401) { logout(); return; }
+                    var sdata = await sres.json().catch(() => ({}));
+                    if (!sres.ok) { alert(`Erro ao registrar venda: ${sdata.error || 'erro ' + sres.status}`); return; }
+                    alert(`Venda para "${cliente}" registrada.\n\nReceita: ${brlFmt(sdata.valor)}\nCusto: ${brlFmt(sdata.custo_total)}\nLucro: ${brlFmt(sdata.lucro)}${sdata.clienteNovo ? '\n\nCliente cadastrado em Clientes (complete o endereço por lá).' : ''}`);
+                    closeSaleModal();
+                    loadDashboardData();
+                    if (!document.getElementById('sec-fin')?.classList.contains('hidden')) loadFinance();
+                } catch (err) { alert('Erro de conexão ao registrar venda'); }
+                finally { if (sbtn) sbtn.disabled = false; }
+                return;
+            }
             var invalid = saleItems.findIndex(it => !it.personalizado && saleCatalog.length && !findCatalogEntry(it.nome));
             if (invalid >= 0) {
                 alert('Escolha cada peça do site da lista (nome exato), ou mude o item para Impressão personalizada.');
@@ -1014,7 +1078,7 @@ export function Admin() {
                             <td class="p-3.5 font-medium text-zinc-900">${r.descricao}</td>
                             <td class="p-3.5"><span class="bg-zinc-100 border border-zinc-200 px-2 py-0.5 rounded text-[10px] uppercase font-bold text-zinc-600">${r.categoria}</span></td>
                             <td class="p-3.5 font-bold text-black">R$ ${Number(r.valor).toFixed(2).replace('.', ',')}</td>
-                            <td class="p-3.5 font-bold ${r.lucro == null ? 'text-zinc-300' : Number(r.lucro) >= 0 ? 'text-emerald-700' : 'text-red-600'}" title="${r.detalhes?.resultado ? `Custo total: R$ ${Number(r.custo_total).toFixed(2).replace('.', ',')} · Canal: ${escAttr(r.detalhes.canal || '')}` : ''}">
+                            <td class="p-3.5 font-bold ${r.lucro == null ? 'text-zinc-300' : Number(r.lucro) >= 0 ? 'text-emerald-700' : 'text-red-600'}" title="${r.detalhes?.resultado || r.detalhes?.modo === 'simples' ? `Custo total: R$ ${Number(r.custo_total).toFixed(2).replace('.', ',')} · Canal: ${escAttr(r.detalhes.canal || '')}` : ''}">
                                 ${r.lucro == null ? '—' : `R$ ${Number(r.lucro).toFixed(2).replace('.', ',')}${Number(r.valor) > 0 ? ` <span class="text-[10px] font-semibold text-zinc-500">(${Math.round(Number(r.lucro) / Number(r.valor) * 100)}%)</span>` : ''}`}
                             </td>
                             <td class="p-3.5 text-center flex items-center justify-center gap-2">
@@ -1278,6 +1342,8 @@ export function Admin() {
 (window as any).removeSaleItem = removeSaleItem;
 (window as any).updateSaleItem = updateSaleItem;
 (window as any).setSaleItemTipo = setSaleItemTipo;
+(window as any).setSaleMode = setSaleMode;
+(window as any).updateSimpleSaleSummary = updateSimpleSaleSummary;
 (window as any).updateSaleSummary = updateSaleSummary;
 (window as any).onSalePecasInput = onSalePecasInput;
 (window as any).switchTab = switchTab;
@@ -1879,6 +1945,24 @@ export function Admin() {
                     </div>
                 </div>
 
+                <div class="flex gap-1" role="tablist" aria-label="Tipo de registro">
+                    <button type="button" role="tab" id="sale-mode-completa" onclick="setSaleMode('completa')" class="px-3 py-1.5 rounded-md text-[11px] font-bold uppercase tracking-wider cursor-pointer border"><i class="fa-solid fa-list-check"></i> Venda completa</button>
+                    <button type="button" role="tab" id="sale-mode-simples" onclick="setSaleMode('simples')" class="px-3 py-1.5 rounded-md text-[11px] font-bold uppercase tracking-wider cursor-pointer border"><i class="fa-solid fa-bolt"></i> Venda simplificada</button>
+                </div>
+
+                <fieldset id="sale-simple" class="space-y-3 min-w-0" disabled hidden>
+                    <div class="grid grid-cols-1 sm:grid-cols-3 gap-3">
+                        <label class="block text-xs font-bold uppercase text-zinc-600">Valor da venda (R$) *
+                            <input type="number" min="0.01" step="0.01" id="sale-simple-valor" oninput="updateSimpleSaleSummary()" class="mt-1 w-full p-2.5 bg-zinc-50 text-zinc-900 border border-zinc-300 rounded-lg text-xs font-semibold focus:border-black focus:outline-none" placeholder="0,00" required></label>
+                        <label class="block text-xs font-bold uppercase text-zinc-600">Custo de fabricação (R$)
+                            <input type="number" min="0" step="0.01" id="sale-simple-custo" oninput="updateSimpleSaleSummary()" class="mt-1 w-full p-2.5 bg-zinc-50 text-zinc-900 border border-zinc-300 rounded-lg text-xs font-semibold focus:border-black focus:outline-none" placeholder="0,00"></label>
+                        <label class="block text-xs font-bold uppercase text-zinc-600">Frete (R$)
+                            <input type="number" min="0" step="0.01" id="sale-simple-frete" oninput="updateSimpleSaleSummary()" class="mt-1 w-full p-2.5 bg-zinc-50 text-zinc-900 border border-zinc-300 rounded-lg text-xs font-semibold focus:border-black focus:outline-none" placeholder="0,00"></label>
+                    </div>
+                    <div id="sale-simple-summary" class="bg-zinc-50 border border-zinc-200 rounded-xl p-4 text-xs text-zinc-600 space-y-1"></div>
+                </fieldset>
+
+                <fieldset id="sale-full" class="space-y-4 min-w-0">
                 <div>
                     <div class="flex items-center justify-between mb-2">
                         <span class="text-xs font-bold uppercase text-zinc-600">Itens do pedido</span>
@@ -1922,6 +2006,7 @@ export function Admin() {
                         <div id="sale-summary" class="space-y-1"></div>
                     </div>
                 </div>
+                </fieldset>
 
                 <div class="flex gap-2 pt-2">
                     <button type="button" onclick="closeSaleModal()" class="flex-1 bg-zinc-200 hover:bg-zinc-300 text-zinc-800 font-bold uppercase py-2.5 rounded-lg text-xs cursor-pointer">Cancelar</button>

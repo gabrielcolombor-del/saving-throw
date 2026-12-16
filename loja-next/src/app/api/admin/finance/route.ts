@@ -128,7 +128,23 @@ export async function POST(request: Request) {
       let custoTotal: number | null = null;
       let lucro: number | null = null;
       let detalhes: Record<string, unknown> | null = null;
-      if (body.pedido && typeof body.pedido === 'object') {
+      if (body.simples && typeof body.simples === 'object') {
+        // Venda simplificada: valor, custo de fabricação e frete digitados direto, sem itens.
+        const num = (v: unknown) => { const x = Number(v); return Number.isFinite(x) ? Math.max(0, x) : 0; };
+        const money = (v: number) => Math.round(v * 100) / 100;
+        const valorVenda = money(num(body.simples.valor));
+        if (!(valorVenda > 0)) {
+          return NextResponse.json({ error: 'Informe o valor da venda.' }, { status: 400 });
+        }
+        const custoFabricacao = money(num(body.simples.custoFabricacao));
+        const frete = money(num(body.simples.frete));
+        val = valorVenda;
+        custoTotal = money(custoFabricacao + frete);
+        lucro = money(valorVenda - custoTotal);
+        produtoNome = produtoNome || 'Venda simplificada';
+        const canal = typeof body.simples.canal === 'string' ? body.simples.canal.slice(0, 40) : 'Site';
+        detalhes = { modo: 'simples', canal, custoFabricacao, frete };
+      } else if (body.pedido && typeof body.pedido === 'object') {
         const { items, costs } = sanitizeOrder(body.pedido.itens, body.pedido.custos);
         if (items.length === 0) {
           return NextResponse.json({ error: 'Adicione pelo menos um item ao pedido.' }, { status: 400 });
