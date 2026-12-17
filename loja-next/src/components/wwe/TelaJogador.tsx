@@ -10,6 +10,7 @@ import {
   bonusDoNivel,
   custoNivel,
   dependentesDa,
+  emMontagem,
   descreverBonus,
   pontosRestantes,
   type Distribuicao,
@@ -21,7 +22,8 @@ import {
 import { Dependentes } from './Dependentes';
 import { DiarioGrupo } from './DiarioGrupo';
 import { Ficha } from './Ficha';
-import { Manual } from './Manual';
+import { Catalogo } from './Catalogo';
+import { Acampamento, Manual } from './Manual';
 import { Numero, Passo, Quadro, Titulo, Topo, cx, type Agir } from './ui';
 import s from './wwe.module.css';
 
@@ -29,9 +31,11 @@ export function TelaJogador({ estado, agir, sair }: { estado: EstadoJogador; agi
   const { ficha, permissoes } = estado;
   // Tudo fica liberado para marcar: o que depende do mestre vira pedido no servidor.
   // A loja é a exceção: só aparece quando o mestre abre.
-  const pode = (p: PermissaoId) => (p === 'compras' ? permissoes.compras : true);
+  // Na montagem da ficha o catálogo fica aberto para gastar os $200; depois, só com a loja aberta.
+  const montagem = emMontagem(ficha);
+  const pode = (p: PermissaoId) => (p === 'compras' ? permissoes.compras || montagem : true);
   const [senhaAberta, setSenhaAberta] = useState(false);
-  const [aba, setAba] = useState<'ficha' | 'dependentes' | 'diario' | 'manual'>('ficha');
+  const [aba, setAba] = useState<'ficha' | 'dependentes' | 'diario' | 'manual' | 'catalogo' | 'acampamento'>('ficha');
   const dependentes = dependentesDa(ficha);
 
   return (
@@ -46,19 +50,36 @@ export function TelaJogador({ estado, agir, sair }: { estado: EstadoJogador; agi
               ? ([['dependentes', 'Companheiro', 'fa-paw']] as const)
               : []),
           ['diario', 'Diário do grupo', 'fa-book-open'],
+          ['catalogo', 'Catálogo', 'fa-store'],
+          ['acampamento', 'Acampamento', 'fa-campground'],
           ['manual', 'Manual', 'fa-book'],
         ]}
         atual={aba}
         mudar={(id) => {
-          setAba(id as 'ficha' | 'dependentes' | 'diario' | 'manual');
+          setAba(id as 'ficha' | 'dependentes' | 'diario' | 'manual' | 'catalogo' | 'acampamento');
           window.scrollTo({ top: 0 });
         }}
         sair={sair}
       />
-      <div className={cx(s.corpo, aba === 'manual' && s.corpoInteiro)}>
+      <div className={cx(s.corpo, ['manual', 'acampamento', 'catalogo'].includes(aba) && s.corpoInteiro)}>
         <div className={s.principal}>
           {aba === 'manual' ? (
             <Manual />
+          ) : aba === 'acampamento' ? (
+            <Acampamento />
+          ) : aba === 'catalogo' ? (
+            <Catalogo
+              ficha={ficha}
+              agir={agir}
+              podeComprar={pode('compras')}
+              aviso={
+                montagem
+                  ? 'Ficha em montagem: compre o que quiser com os seus $200. A loja fecha quando você concluir a ficha.'
+                  : permissoes.compras
+                    ? 'Loja aberta: o mestre liberou as compras.'
+                    : 'Loja fechada: dá para olhar, e o mestre libera as compras quando houver onde comprar.'
+              }
+            />
           ) : aba === 'diario' ? (
             <DiarioGrupo
               diario={estado.diario}
@@ -77,7 +98,7 @@ export function TelaJogador({ estado, agir, sair }: { estado: EstadoJogador; agi
             </>
           )}
         </div>
-        <aside className={s.lateral} hidden={aba === 'manual'}>
+        <aside className={s.lateral} hidden={['manual', 'acampamento', 'catalogo'].includes(aba)}>
           <MeusPedidos pedidos={estado.pedidos} />
           <Pontos ficha={ficha} agir={agir} pode />
           <Evolucao ficha={ficha} agir={agir} pode anotarXp />

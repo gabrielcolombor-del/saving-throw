@@ -45,12 +45,15 @@ import {
   type Pedido,
   type PermissaoId,
   type Permissoes,
+  dinheiroTexto,
+  emMontagem,
   escolhasDa,
   escolhasNovas,
   problemaEscolhas,
   type Escolhas,
 } from './regras';
 import { armaDoCatalogo } from './catalogo';
+import { itemDoCatalogo } from './grande-catalogo';
 import type { Sessao } from './sessao';
 
 /*
@@ -351,7 +354,6 @@ function mudancas(antes: { nome: string }[], depois: { nome: string }[], coisa: 
   return [...entrou.map((n) => `ganhou ${coisa} ${n}`), ...saiu.map((n) => `perdeu ${coisa} ${n}`)];
 }
 
-const dinheiroTexto = (v: number) => `$${v}`;
 
 /** Ações sobre uma ficha. Jogador só alcança a própria; o mestre, qualquer uma. */
 async function acaoNaFicha(c: PoolClient, sessao: Sessao, tipo: string, corpo: Corpo, aprovado = false) {
@@ -495,8 +497,34 @@ async function acaoNaFicha(c: PoolClient, sessao: Sessao, tipo: string, corpo: C
       break;
     }
 
+    case 'comprarItem': {
+      // Grande Catálogo inteiro. Aberto na montagem da ficha; depois, só quando o mestre abre a loja.
+      if (!mestre && !mesa.permissoes.compras && !emMontagem(f))
+        throw new ErroMesa('A loja está fechada. O mestre abre quando houver onde comprar.', 403);
+      const item = itemDoCatalogo(corpo.item);
+      if (!item) throw new ErroMesa('Esse item não está no Grande Catálogo.');
+      if (item.preco === null) throw new ErroMesa(`${item.nome} não se vende.`);
+      if (f.dinheiro < item.preco)
+        throw new ErroMesa(`${item.nome} custa ${dinheiroTexto(item.preco)}; só há ${dinheiroTexto(f.dinheiro)} na ficha.`);
+      if (item.dano) {
+        if (f.armas.length >= 20) throw new ErroMesa('A ficha já tem 20 armas. Venda ou largue uma antes.');
+        f.armas = [...f.armas, { nome: item.nome, espaco: item.espaco, dano: item.dano }];
+      } else {
+        if (f.itens.length >= 40) throw new ErroMesa('A ficha já tem 40 itens. Venda ou largue algum antes.');
+        f.itens = [...f.itens, { nome: item.nome, espaco: item.espaco === '—' ? '' : item.espaco }];
+      }
+      // Centavos: o catálogo tem preços como $0,25.
+      f.dinheiro = Math.round((f.dinheiro - item.preco) * 100) / 100;
+      await registrar(
+        c,
+        `${f.nome} comprou ${item.nome} por ${dinheiroTexto(item.preco)} (Grande Catálogo${emMontagem(f) ? ', montagem da ficha' : ''}). Agora tem ${dinheiroTexto(f.dinheiro)}.`,
+        !pj,
+      );
+      break;
+    }
+
     case 'comprar': {
-      exigir('compras');
+      if (!mestre && !mesa.permissoes.compras && !emMontagem(f)) throw new ErroMesa('A loja está fechada.', 403);
       const arma = armaDoCatalogo(corpo.arma);
       if (!arma) throw new ErroMesa('Essa arma não está no Grande Catálogo.');
       if (f.dinheiro < arma.preco)

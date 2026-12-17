@@ -1,16 +1,16 @@
 'use client';
 
-import { INDICE_MANUAL, MANUAL_HTML } from '@/lib/wwe/manual';
+import { ACAMPAMENTO_HTML, INDICE_ACAMPAMENTO, INDICE_MANUAL, MANUAL_HTML, type SecaoManual } from '@/lib/wwe/manual';
 import { cx } from './ui';
 import s from './wwe.module.css';
 
-/** O livro de regras inteiro, para consultar durante o jogo. O HTML vem do livro revisado, gerado no build. */
-export function Manual() {
+/** Um texto do livro (gerado do .md revisado) com índice das seções ao lado. */
+function Livro({ html, indice, rotulo }: { html: string; indice: SecaoManual[]; rotulo: string }) {
   const ir = (id: string) => document.getElementById(id)?.scrollIntoView({ behavior: 'smooth', block: 'start' });
   return (
     <div className={s.manual}>
-      <nav className={s.manualIndice} aria-label="Seções do manual">
-        {INDICE_MANUAL.map((sec) => (
+      <nav className={s.manualIndice} aria-label={rotulo}>
+        {indice.map((sec) => (
           <button
             key={sec.id}
             type="button"
@@ -23,8 +23,16 @@ export function Manual() {
       </nav>
       {/* Sem o Quadro animado: ele só aparece quando parte dele entra na tela, e o livro é alto demais. */}
       <section className={cx(s.quadro, s.molduraCantoneira)}>
-        <article className={s.manualTexto} dangerouslySetInnerHTML={{ __html: MANUAL_HTML }} />
+        <article className={s.manualTexto} dangerouslySetInnerHTML={{ __html: html }} />
       </section>
     </div>
   );
 }
+
+/** O livro de regras inteiro, para consultar durante o jogo. */
+export const Manual = () => <Livro html={MANUAL_HTML} indice={INDICE_MANUAL} rotulo="Seções do manual" />;
+
+/** A ficha do Acampamento do bando, para todos consultarem. */
+export const Acampamento = () => (
+  <Livro html={ACAMPAMENTO_HTML} indice={INDICE_ACAMPAMENTO} rotulo="Seções da ficha do Acampamento" />
+);

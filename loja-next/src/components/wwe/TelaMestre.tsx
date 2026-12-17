@@ -12,7 +12,8 @@ import {
   type FichaCompleta,
   type Pedido,
 } from '@/lib/wwe/regras';
-import { Manual } from './Manual';
+import { Catalogo } from './Catalogo';
+import { Acampamento, Manual } from './Manual';
 import { DiarioGrupo } from './DiarioGrupo';
 import { Dependentes } from './Dependentes';
 import { Ficha } from './Ficha';
@@ -20,7 +21,7 @@ import { TelaJogador } from './TelaJogador';
 import { Circulos, Passo, Quadro, Registros, Texto, Titulo, Topo, cx, type Agir } from './ui';
 import s from './wwe.module.css';
 
-type Aba = 'mesa' | 'diario' | 'acessos' | 'manual';
+type Aba = 'mesa' | 'diario' | 'acessos' | 'manual' | 'catalogo' | 'acampamento';
 
 /*
  * Tela do mestre: acompanha as fichas de jogadores e NPCs. Dados, testes, iniciativa e Medo
@@ -71,6 +72,8 @@ export function TelaMestre({
           ['mesa', 'Fichas', 'fa-users'],
           ['diario', 'Diário do grupo', 'fa-book-open'],
           ['acessos', 'Acessos', 'fa-key'],
+          ['catalogo', 'Catálogo', 'fa-store'],
+          ['acampamento', 'Acampamento', 'fa-campground'],
           ['manual', 'Manual', 'fa-book'],
         ]}
         atual={aba}
@@ -87,6 +90,10 @@ export function TelaMestre({
             <DiarioGrupo diario={estado.diario} mapaVersao={estado.mapaVersao} agir={agir} mestre meuId={null} />
           )}
           {aba === 'manual' && <Manual />}
+          {aba === 'acampamento' && <Acampamento />}
+          {aba === 'catalogo' && (
+            <Catalogo aviso={estado.permissoes.compras ? 'Loja aberta para os jogadores.' : 'Loja fechada: os jogadores só olham (fora da montagem da ficha).'} />
+          )}
           {aba === 'acessos' && <Acessos estado={estado} agir={agir} senhas={senhas} ver={ver} />}
           {aba === 'mesa' && aberta && (
             <FichaDoMestre key={aberta.id} ficha={aberta} outras={estado.fichas} agir={agir} voltar={() => abrir(null)} />
@@ -101,8 +108,8 @@ export function TelaMestre({
                   <br />
                   <span className={s.apoio}>
                     {estado.permissoes.compras
-                      ? 'Aberta: os jogadores veem o botão Comprar na aba Dinheiro.'
-                      : 'Fechada: o botão Comprar não aparece para os jogadores.'}
+                      ? 'Aberta: os jogadores compram na aba Catálogo e no Dinheiro.'
+                      : 'Fechada: os jogadores só olham o Catálogo. Na montagem da ficha ele fica aberto até concluírem.'}
                   </span>
                 </span>
                 <button
@@ -111,7 +118,7 @@ export function TelaMestre({
                   aria-pressed={estado.permissoes.compras}
                   onClick={() => void agir('permissao', { id: 'compras', valor: !estado.permissoes.compras })}
                 >
-                  {estado.permissoes.compras ? 'Fechar a loja' : 'Abrir a loja'}
+                  <i className={`fa-solid ${estado.permissoes.compras ? 'fa-lock-open' : 'fa-lock'}`} aria-hidden /> Loja
                 </button>
               </div>
               <Titulo nivel="h1" className={s.cartaoNome}>

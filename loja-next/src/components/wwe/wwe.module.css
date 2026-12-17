@@ -2722,3 +2722,43 @@ button.pericia:active {
 .lateral[hidden] {
   display: none;
 }
+
+/* ---------- Grande Catálogo (aba e janela da loja) ---------- */
+
+.catalogoTopo {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: space-between;
+  align-items: end;
+  gap: 0.75rem 1.5rem;
+}
+.catalogoSaldo {
+  display: grid;
+  justify-items: end;
+  line-height: 1.1;
+}
+.catalogoPreco {
+  font-weight: 700;
+  white-space: nowrap;
+  color: var(--sangue);
+}
+.catalogo .lojaRecibo {
+  position: fixed;
+  inset: auto 1rem 5.5rem;
+  z-index: 30;
+  max-width: 30rem;
+  margin-inline: auto;
+}
+
+/* Mais abas (Catálogo, Acampamento, Manual): no celular a barra de baixo aperta o texto e rola se faltar espaço. */
+@media (max-width: 45.99rem) {
+  .topoAbas {
+    grid-auto-columns: minmax(5.4rem, 1fr);
+    overflow-x: auto;
+    scrollbar-width: none;
+  }
+  .aba {
+    font-size: 0.72rem;
+    padding-inline: 0.15rem;
+  }
+}

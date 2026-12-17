@@ -83,7 +83,6 @@ export const PERMISSAO_DA_ACAO: Record<string, PermissaoId> = {
   contatos: 'inventario',
   dinheiro: 'dinheiro',
   transferir: 'dinheiro',
-  comprar: 'compras',
   habilidade: 'habilidades',
   pericia: 'evoluir',
   evoluir: 'evoluir',
@@ -148,6 +147,15 @@ export const escolhasNovas = (): Escolhas => ({
 });
 
 export const escolhasDa = (classe: string | null): EscolhasClasse | null => (classe ? (ESCOLHAS[classe] ?? null) : null);
+/**
+ * Ficha em montagem: pontos ou escolhas de criação ainda abertos. Nessa fase o Grande Catálogo
+ * fica aberto para o jogador gastar os $200 iniciais; fecha quando ele conclui a ficha.
+ */
+export const emMontagem = (f: Ficha) => f.criacao || !f.escolhas?.concluida;
+
+/** Dinheiro com centavos quando houver ($0,25), sem casas quando for inteiro ($200). */
+export const dinheiroTexto = (v: number) => `$${Number.isInteger(v) ? v : v.toFixed(2).replace('.', ',')}`;
+
 /** Lacunas da frase da Trilha ("____"). */
 export const lacunasDa = (frase: string) => frase.split(/_{3,}/);
 

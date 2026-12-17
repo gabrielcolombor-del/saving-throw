@@ -1,7 +1,6 @@
 'use client';
 
-import { useEffect, useRef, useState, type CSSProperties } from 'react';
-import { ARMAS_CATALOGO, type ArmaCatalogo } from '@/lib/wwe/catalogo';
+import { useEffect, useRef, useState } from 'react';
 import { classePorId, type Habilidade } from '@/lib/wwe/classes';
 import {
   ANTECEDENTES,
@@ -19,6 +18,7 @@ import {
   maxVida,
   maxVidaMontaria,
   bloqueioHabilidade,
+  dinheiroTexto,
   vagasHabilidade,
   vezesDa,
   semAcento,
@@ -29,6 +29,7 @@ import {
   type Item,
   type PermissaoId,
 } from '@/lib/wwe/regras';
+import { Catalogo } from './Catalogo';
 import { EscolherQuemE, ResumoQuemE, TrilhaRedencao } from './Escolhas';
 import { Circulos, Numero, Passo, Quadro, Texto, TextoLivro, Titulo, cx, type Agir } from './ui';
 import s from './wwe.module.css';
@@ -560,7 +561,9 @@ function Dinheiro({
       titulo="Dinheiro"
       extra={
         <span className={s.dinheiro}>
-          $<Numero valor={f.dinheiro} />
+          <span key={f.dinheiro} className={s.virar}>
+            {dinheiroTexto(f.dinheiro)}
+          </span>
         </span>
       }
     >
@@ -652,74 +655,13 @@ function Dinheiro({
   );
 }
 
-/**
- * Loja do Grande Catálogo: janela com as armas e o preço. Comprar desconta o dinheiro na hora
- * (o servidor confere o saldo e anota no Diário da Mesa) e põe a arma na ficha.
- */
+/** Loja do Grande Catálogo: janela com o catálogo inteiro. Comprar desconta o dinheiro na hora. */
 function Loja({ ficha: f, agir, fechar }: { ficha: FichaCompleta; agir: Agir; fechar: () => void }) {
   const janela = useRef<HTMLDialogElement>(null);
-  const [comprando, setComprando] = useState<string | null>(null);
-  const [comprada, setComprada] = useState<{ nome: string; vez: number } | null>(null);
-  const compras = useRef(0); // chave do recibo: cada compra anima de novo
-
   useEffect(() => {
     const d = janela.current;
     if (d && !d.open) d.showModal();
   }, []);
-
-  useEffect(() => {
-    if (!comprada) return;
-    const t = setTimeout(() => setComprada(null), 2600);
-    return () => clearTimeout(t);
-  }, [comprada]);
-
-  const comprar = async (a: ArmaCatalogo) => {
-    setComprando(a.id);
-    if (await agir('comprar', { arma: a.id })) setComprada({ nome: a.nome, vez: ++compras.current });
-    setComprando(null);
-  };
-
-  const grupo = (titulo: string, armas: readonly ArmaCatalogo[]) => (
-    <section className={s.lojaGrupo}>
-      <Titulo nivel="h3" className={s.lojaGrupoTitulo}>
-        {titulo}
-      </Titulo>
-      <ul className={s.lojaLista}>
-        {armas.map((a, i) => {
-          const falta = a.preco - f.dinheiro;
-          return (
-            <li key={a.id} className={s.lojaArma} style={{ '--i': i } as CSSProperties}>
-              <div className={s.lojaArmaInfo}>
-                <strong className={s.lojaArmaNome}>{a.nome}</strong>
-                <span className={s.lojaArmaDados}>
-                  <span>
-                    <i className="fa-solid fa-skull" aria-hidden /> {a.dano}
-                  </span>
-                  {a.balas !== undefined && <span>{a.balas === 1 ? '1 bala' : `${a.balas} balas`}</span>}
-                  {a.recarga && <span>recarga {a.recarga}</span>}
-                  <span>espaço {a.espaco}</span>
-                </span>
-                {a.nota && <span className={s.apoio}>{a.nota}</span>}
-              </div>
-              <div className={s.lojaComprar}>
-                <button
-                  type="button"
-                  className={cx(s.botao, s.lojaPreco)}
-                  disabled={falta > 0 || comprando !== null}
-                  aria-label={`Comprar ${a.nome} por $${a.preco}`}
-                  onClick={() => void comprar(a)}
-                >
-                  {comprando === a.id ? '...' : `$${a.preco}`}
-                </button>
-                {falta > 0 && <span className={s.lojaFalta}>faltam ${falta}</span>}
-              </div>
-            </li>
-          );
-        })}
-      </ul>
-    </section>
-  );
-
   return (
     <dialog
       ref={janela}
@@ -735,28 +677,16 @@ function Loja({ ficha: f, agir, fechar }: { ficha: FichaCompleta; agir: Agir; fe
               Grande Catálogo
             </Titulo>
             <span className={s.apoio} id="loja-titulo">
-              Armas à venda. O preço sai do seu dinheiro na hora.
+              O preço sai do seu dinheiro na hora.
             </span>
           </div>
-          <span className={s.lojaSaldo} aria-live="polite">
-            <span className={s.apoio}>Seu dinheiro</span>
-            <span className={s.dinheiro}>
-              $<Numero valor={f.dinheiro} />
-            </span>
-          </span>
           <button type="button" className={s.botaoMini} aria-label="Fechar a loja" onClick={() => janela.current?.close()}>
             <i className="fa-solid fa-xmark" aria-hidden />
           </button>
         </header>
         <div className={s.lojaCorpo}>
-          {grupo('Armas', ARMAS_CATALOGO.filter((a) => !a.especial))}
-          {grupo('Armas especiais', ARMAS_CATALOGO.filter((a) => a.especial))}
+          <Catalogo ficha={f} agir={agir} podeComprar />
         </div>
-        {comprada && (
-          <p key={comprada.vez} className={s.lojaRecibo} role="status">
-            <i className="fa-solid fa-circle-check" aria-hidden /> {comprada.nome} foi para a sua ficha, em Armas.
-          </p>
-        )}
       </div>
     </dialog>
   );
