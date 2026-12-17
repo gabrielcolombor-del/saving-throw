@@ -30,6 +30,9 @@ import {
   maxVidaCapanga,
   maxVidaCompanheiro,
   bloqueioHabilidade,
+  escolhaLivreDaCriacao,
+  periciasLivresDaCriacao,
+  vagasHabilidade,
   vezesDa,
   pontosRestantes,
   sincronizarRecursos,
@@ -940,7 +943,42 @@ async function acaoDaMesa(c: PoolClient, tipo: string, corpo: Corpo): Promise<st
 }
 
 /** Jogador marcou algo que passa pelo mestre: confere se vale e guarda como pedido, sem mudar a ficha. */
+/** Na criação, 1 Habilidade e as Perícias iniciais (2, Estudioso 3) não passam pelo mestre. */
+async function criacaoLivre(c: PoolClient, sessao: Sessao & { papel: 'jogador' }, tipo: string, corpo: Corpo) {
+  const habilidade = tipo === 'habilidade' && corpo.marcar === true;
+  if (!habilidade && tipo !== 'pericia') return false;
+  const { rows } = await c.query('SELECT dados FROM wwe_fichas WHERE id = $1', [sessao.fichaId]);
+  if (!rows[0]) return false;
+  const f = atualizada(rows[0].dados);
+  if (habilidade) return escolhaLivreDaCriacao(f);
+  // Perícia nova (não virar Mestre) enquanto sobram as da criação.
+  return periciasLivresDaCriacao(f) > 0 && !f.pericias.some((x) => x.nome === corpo.nome);
+}
+
 async function pedir(c: PoolClient, sessao: Sessao & { papel: 'jogador' }, tipo: string, corpo: Corpo) {
+  if (tipo === 'pericia') {
+    const { rowCount } = await c.query(
+      `SELECT 1 FROM wwe_pedidos WHERE ficha_id = $1 AND tipo = 'pericia' AND situacao = 'pendente' AND corpo->>'nome' = $2`,
+      [sessao.fichaId, String(corpo.nome ?? '')],
+    );
+    if (rowCount) throw new ErroMesa('Essa Perícia já está pedida. Espere o mestre.');
+  }
+  if (tipo === 'habilidade' && corpo.marcar === true) {
+    // Pedidos de Habilidade ainda abertos ocupam vaga: não dá para pedir a mesma duas vezes nem passar do limite.
+    const abertos = (
+      await c.query(`SELECT corpo FROM wwe_pedidos WHERE ficha_id = $1 AND tipo = 'habilidade' AND situacao = 'pendente'`, [
+        sessao.fichaId,
+      ])
+    ).rows.map((r) => r.corpo as Corpo).filter((x) => x.marcar === true);
+    if (abertos.some((x) => x.id === corpo.id)) throw new ErroMesa('Essa Habilidade já está pedida. Espere o mestre.');
+    const f = atualizada((await c.query('SELECT dados FROM wwe_fichas WHERE id = $1', [sessao.fichaId])).rows[0].dados);
+    if (abertos.length >= vagasHabilidade(f))
+      throw new ErroMesa(
+        abertos.length
+          ? 'Sem vaga: você já pediu as Habilidades que cabem neste nível. Espere o mestre.'
+          : 'Sem vaga: suba de nível para marcar outra.',
+      );
+  }
   const ultimo = Number((await c.query('SELECT COALESCE(MAX(id), 0) AS m FROM wwe_registros')).rows[0].m);
   const ler = async () =>
     (await c.query('SELECT dados FROM wwe_fichas WHERE id = $1', [sessao.fichaId])).rows[0]?.dados;
@@ -1065,8 +1103,11 @@ export async function executarAcao(sessao: Sessao, corpo: Corpo) {
       return { senha: null, aviso: corpo.pular === true ? null : 'Senha trocada.' };
     }
     const p = PERMISSAO_DA_ACAO[tipo];
-    if (sessao.papel === 'jogador' && p && !(await lerMesa(c)).permissoes[p])
-      return { senha: null, aviso: await pedir(c, sessao, tipo, corpo) };
+    if (sessao.papel === 'jogador' && p && !(await lerMesa(c)).permissoes[p]) {
+      if (!(await criacaoLivre(c, sessao, tipo, corpo))) return { senha: null, aviso: await pedir(c, sessao, tipo, corpo) };
+      await acaoNaFicha(c, sessao, tipo, corpo, true);
+      return { senha: null, aviso: null };
+    }
     await acaoNaFicha(c, sessao, tipo, corpo);
     return { senha: null, aviso: null };
   });

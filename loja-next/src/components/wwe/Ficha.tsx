@@ -20,6 +20,8 @@ import {
   bloqueioHabilidade,
   dinheiroTexto,
   vagasHabilidade,
+  periciasIniciais,
+  periciasLivresDaCriacao,
   vezesDa,
   semAcento,
   type Arma,
@@ -466,6 +468,7 @@ function Pericias({
   alternar: (nome: string) => void;
 }) {
   const estado = (nome: string) => f.pericias.find((p) => p.nome === nome);
+  const livres = periciasLivresDaCriacao(f);
   return (
     <Quadro titulo="Perícias">
       <div className={s.pilha}>
@@ -473,7 +476,15 @@ function Pericias({
           Perícia que se aplica ao teste soma +1 por cima do Antecedente (só uma por teste). Mestre ★: +1 e uma
           Vantagem grátis por sessão.
         </p>
-        {treinar && !mestre && (
+        {treinar && !mestre && livres > 0 && (
+          <p className={s.apoio}>
+            <strong>
+              Escolha suas Perícias iniciais: falta{livres === 1 ? '' : 'm'} {livres} de {periciasIniciais(f)}.
+            </strong>{' '}
+            Elas entram na hora; depois disso, cada Perícia nova passa pelo mestre.
+          </p>
+        )}
+        {treinar && !mestre && livres === 0 && (
           <p className={s.apoio}>
             Toque numa Perícia para treiná-la, ou numa que você já tem para virar Mestre (nível
             5+). Treinar leva 4 semanas, um professor e $50.
@@ -843,7 +854,7 @@ function Habilidades({
         </summary>
         <p className={s.apoio}>
           {pode
-            ? 'Marque a caixa: a Habilidade sobe para as que você tem. No total você marca nível + 1 (a da Origem, mais 1 no começo e 1 por nível).'
+            ? 'Marque a caixa: a Habilidade sobe para as que você tem. Você escolhe 1 na criação da ficha (entra na hora) e mais 1 a cada nível (essas o mestre libera). A da Origem vem por fora.'
             : 'Para marcar Habilidades novas, peça ao mestre para liberar.'}
         </p>
         <div className={s.pilha}>
