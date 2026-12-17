@@ -2502,3 +2502,223 @@ button.pericia:active {
     bottom: calc(5.2rem + env(safe-area-inset-bottom));
   }
 }
+
+/* ---------- Quem você é (Origem, Instinto, Aparência, Posses, Trilha) ---------- */
+
+.pilhaCurta {
+  display: grid;
+  gap: 0.3rem;
+}
+.escolhaGrade {
+  display: grid;
+  gap: 0.6rem;
+}
+@media (min-width: 46rem) {
+  .escolhaGrade {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+}
+.chips {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.45rem;
+  align-items: center;
+}
+.chip {
+  min-height: 2.5rem;
+  padding: 0.35rem 0.8rem;
+  border: 1.5px solid var(--linha);
+  border-radius: 999px;
+  background: transparent;
+  color: var(--tinta);
+  font: inherit;
+  cursor: pointer;
+  transition:
+    border-color 0.2s,
+    background-color 0.2s;
+}
+.chip:hover {
+  border-color: var(--sangue-vivo);
+}
+.chips .chipAtual {
+  border-color: var(--sangue);
+  background-color: var(--sangue);
+  color: var(--papel);
+}
+.chipEntrada {
+  flex: 1 1 9rem;
+  max-width: 16rem;
+}
+.frase {
+  line-height: 2.2;
+}
+.lacuna {
+  display: inline-block;
+  width: min(13rem, 100%);
+  margin: 0 0.3rem;
+  vertical-align: baseline;
+}
+.quemE {
+  border-top: 1.5px dashed var(--linha);
+  border-bottom: 1.5px dashed var(--linha);
+  padding: 0.45rem 0;
+  font-size: 0.95rem;
+}
+.quemE > summary {
+  cursor: pointer;
+  color: var(--tinta-2);
+}
+.quemE > summary strong {
+  color: var(--tinta);
+}
+.quemE dl {
+  display: grid;
+  gap: 0.2rem 1rem;
+  margin: 0.7rem 0 0.4rem;
+}
+.quemE dt {
+  font-weight: 700;
+  color: var(--sangue);
+}
+.quemE dd {
+  margin: 0 0 0.5rem;
+}
+@media (min-width: 46rem) {
+  .quemE dl {
+    grid-template-columns: 11rem minmax(0, 1fr);
+  }
+}
+
+/* ---------- Manual ---------- */
+
+.manual {
+  display: grid;
+  gap: 1.5rem;
+}
+@media (min-width: 62rem) {
+  .manual {
+    grid-template-columns: 15rem minmax(0, 1fr);
+    align-items: start;
+  }
+  .manualIndice {
+    position: sticky;
+    top: 5rem;
+    max-height: calc(100dvh - 6rem);
+    overflow: auto;
+  }
+}
+.manualIndice {
+  display: flex;
+  gap: 0.15rem;
+  overflow-x: auto;
+  padding-bottom: 0.4rem;
+}
+.manualIndice button {
+  flex: none;
+}
+@media (max-width: 61.99rem) {
+  /* No celular, só as seções, numa fileira que rola para o lado. */
+  .manualIndice .manualIndiceSub {
+    display: none;
+  }
+  .manualIndice button {
+    max-width: 16rem;
+    border-left: 0 !important;
+    border-bottom: 2px solid var(--linha) !important;
+    min-height: 2.75rem;
+  }
+}
+@media (min-width: 62rem) {
+  .manualIndice {
+    flex-direction: column;
+  }
+}
+.manualIndice button {
+  text-align: left;
+  background: none;
+  border: 0;
+  border-left: 2px solid var(--linha);
+  padding: 0.35rem 0.7rem;
+  color: var(--tinta);
+  font: inherit;
+  cursor: pointer;
+}
+.manualIndice button:hover {
+  border-left-color: var(--sangue);
+  color: var(--sangue);
+}
+.manualIndiceSub {
+  padding-left: 1.4rem !important;
+  font-size: 0.9rem !important;
+  color: var(--tinta-2) !important;
+}
+.manualBusca {
+  margin-bottom: 0.6rem;
+}
+.manualTexto {
+  max-width: 46rem;
+  overflow-wrap: anywhere;
+}
+.manualTexto h1,
+.manualTexto h2,
+.manualTexto h3 {
+  font-family: var(--titulo);
+  color: var(--sangue);
+  line-height: 1.15;
+  scroll-margin-top: 5rem;
+}
+.manualTexto h1 {
+  font-size: clamp(1.8rem, 5vw, 2.6rem);
+  margin: 0 0 0.6rem;
+}
+.manualTexto h2 {
+  font-size: 1.7rem;
+  margin: 2rem 0 0.6rem;
+  border-bottom: 2px solid var(--sangue);
+}
+.manualTexto h3 {
+  font-size: 1.3rem;
+  margin: 1.4rem 0 0.4rem;
+}
+.manualTexto blockquote {
+  margin: 1rem 0;
+  padding: 0.6rem 1rem;
+  border-left: 4px solid var(--sangue-vivo);
+  background: rgb(236 208 189 / 0.45);
+}
+.manualTexto hr {
+  border: 0;
+  border-top: 1.5px dashed var(--linha);
+  margin: 1.6rem 0;
+}
+.manualTexto code {
+  font-size: 0.9em;
+}
+.manualTexto :global(.manualTabela) {
+  overflow-x: auto;
+  margin: 1rem 0;
+}
+.manualTexto table {
+  border-collapse: collapse;
+  width: 100%;
+  font-size: 0.93rem;
+}
+.manualTexto th {
+  background: var(--sangue);
+  color: var(--papel);
+  text-align: left;
+  padding: 0.45rem 0.6rem;
+}
+.manualTexto td {
+  border-bottom: 1px solid var(--linha);
+  padding: 0.4rem 0.6rem;
+  vertical-align: top;
+}
+@media (min-width: 68rem) {
+  .corpoInteiro {
+    grid-template-columns: minmax(0, 1fr);
+  }
+}
+.lateral[hidden] {
+  display: none;
+}

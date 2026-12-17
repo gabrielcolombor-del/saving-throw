@@ -45,6 +45,10 @@ import {
   type Pedido,
   type PermissaoId,
   type Permissoes,
+  escolhasDa,
+  escolhasNovas,
+  problemaEscolhas,
+  type Escolhas,
 } from './regras';
 import { armaDoCatalogo } from './catalogo';
 import type { Sessao } from './sessao';
@@ -183,6 +187,9 @@ const atualizada = (d: Ficha): Ficha => {
   const f = { ...fichaNova(d.nome, d.classe, d.criacao), ...d };
   // Campos da primeira versão, de quando a mesa também era jogada aqui.
   for (const velho of ['movimentosUsados', 'acoesUsadas', 'iniciativa', 'emCena', 'pedido']) delete (f as Record<string, unknown>)[velho];
+  f.escolhas = { ...escolhasNovas(), ...f.escolhas };
+  // O teto do Antecedente baixou de 5 para 3 (livro): o que passou disso fica em 3.
+  for (const a of ANTECEDENTES) f.antecedentes[a.id] = Math.min(f.antecedentes[a.id], MAX_ANTECEDENTE);
   return f;
 };
 
@@ -668,6 +675,64 @@ async function acaoNaFicha(c: PoolClient, sessao: Sessao, tipo: string, corpo: C
       break;
     }
 
+    case 'concluirEscolhas': {
+      // Origem, Instinto, Aparência, Posses e Trilha: uma vez só. Depois, só o mestre reabre.
+      if (f.escolhas.concluida) throw new ErroMesa('As escolhas desta ficha já foram concluídas.', 409);
+      const e = objeto(corpo.escolhas);
+      const textos = (v: unknown, max: number) =>
+        (Array.isArray(v) ? v : []).slice(0, 20).map((x) => texto(String(x ?? ''), max).trim());
+      const nova: Escolhas = {
+        concluida: true,
+        origem: texto(e.origem ?? '', 80),
+        origemNota: texto(e.origemNota ?? '', 200).trim(),
+        instinto: texto(e.instinto ?? '', 120).trim(),
+        aparencia: textos(e.aparencia, 80),
+        posses: textos(e.posses, 120),
+        lacunas: textos(e.lacunas, 120),
+        passos: f.escolhas.passos,
+      };
+      const problema = problemaEscolhas(f, nova);
+      if (problema) throw new ErroMesa(problema);
+      f.escolhas = nova;
+      const origem = escolhasDa(f.classe)?.origens.find((o) => o.id === nova.origem);
+      // A Habilidade que a Origem dá entra marcada (ela já conta nas vagas do nível 1).
+      if (origem?.habilidade && !f.aprendidos.includes(origem.habilidade)) {
+        f.aprendidos.push(origem.habilidade);
+        sincronizarRecursos(f);
+      }
+      await registrar(
+        c,
+        `${f.nome} concluiu quem é: ${origem?.nome ?? nova.origem}, Instinto ${nova.instinto}, Posses ${nova.posses.join(' e ')}.`,
+        !pj,
+      );
+      break;
+    }
+
+    case 'passoTrilha': {
+      // O jogador marca o passo que a mesa combinou que valeu; desmarcar fica com o mestre.
+      const trilha = escolhasDa(f.classe)?.trilha;
+      if (!trilha) throw new ErroMesa('Esta ficha não tem Trilha de Redenção.');
+      if (!f.escolhas.concluida) throw new ErroMesa('Conclua as escolhas da ficha antes.');
+      const i = inteiro(corpo.passo, 0, trilha.passos.length - 1);
+      const marcar = corpo.marcar === true;
+      if (!marcar && !mestre) throw new ErroMesa('Só o mestre desmarca um passo da Trilha.', 403);
+      const ultimo = trilha.passos.length - 1;
+      if (marcar && i === ultimo && !mestre && trilha.passos.slice(0, ultimo).some((_, j) => !f.escolhas.passos[j]))
+        throw new ErroMesa('O último passo vem depois de todos os outros.');
+      const passos = Array.from({ length: trilha.passos.length }, (_, j) => !!f.escolhas.passos[j]);
+      if (passos[i] === marcar) break;
+      passos[i] = marcar;
+      f.escolhas.passos = passos;
+      await registrar(
+        c,
+        marcar
+          ? `${f.nome} deu o passo ${i + 1} da Trilha de Redenção (${trilha.tema})${i === ultimo ? ' e chegou à Redenção' : ''}.`
+          : `O passo ${i + 1} da Trilha de ${f.nome} foi desmarcado.`,
+        !pj,
+      );
+      break;
+    }
+
     case 'evoluir': {
       exigir('evoluir');
       if (f.criacao) throw new ErroMesa('Distribua os pontos iniciais antes de evoluir.');
@@ -721,6 +786,10 @@ async function acaoNaFicha(c: PoolClient, sessao: Sessao, tipo: string, corpo: C
       else if (campo === 'potencia' || campo === 'resistencia') f.montaria[campo] = inteiro(v, 0, 9);
       else if (campo === 'fidelidade') f.montaria.fidelidade = inteiro(v, 0, FIDELIDADE.length - 1);
       else if (campo === 'criacao') f.criacao = v === true;
+      else if (campo === 'reabrirEscolhas') {
+        f.escolhas = { ...f.escolhas, concluida: false };
+        await registrar(c, `O mestre reabriu as escolhas de ${f.nome}.`, true);
+      }
       else if (campo === 'pericia') {
         // Ciclo: sem a Perícia → treinada → Mestre ★ → sem a Perícia.
         const nome = TODAS_PERICIAS.find((x) => x === v);

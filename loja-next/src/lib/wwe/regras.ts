@@ -1,4 +1,5 @@
 import { classePorId, type Habilidade } from './classes';
+import { ESCOLHAS, type EscolhasClasse } from './escolhas';
 
 /*
  * Regras da campanha WWE (Velho Oeste) que valem para o servidor e para as telas.
@@ -115,6 +116,41 @@ export type Gangue = {
 };
 export type Companheiro = { nome: string; especie: string; dor: number; vida: number };
 
+/**
+ * Quem o personagem é: escolhido uma vez na criação e travado depois de concluído
+ * (só o mestre reabre). Os passos da Trilha continuam sendo marcados durante o jogo.
+ */
+export type Escolhas = {
+  concluida: boolean;
+  /** id da Origem. */
+  origem: string;
+  /** Resposta à pergunta da Origem, quando ela tem uma. */
+  origemNota: string;
+  instinto: string;
+  /** Uma escolha por linha da Aparência. */
+  aparencia: string[];
+  posses: string[];
+  /** Respostas das lacunas da frase da Trilha de Redenção. */
+  lacunas: string[];
+  /** Passos da Trilha marcados. */
+  passos: boolean[];
+};
+
+export const escolhasNovas = (): Escolhas => ({
+  concluida: false,
+  origem: '',
+  origemNota: '',
+  instinto: '',
+  aparencia: [],
+  posses: [],
+  lacunas: [],
+  passos: [],
+});
+
+export const escolhasDa = (classe: string | null): EscolhasClasse | null => (classe ? (ESCOLHAS[classe] ?? null) : null);
+/** Lacunas da frase da Trilha ("____"). */
+export const lacunasDa = (frase: string) => frase.split(/_{3,}/);
+
 export type Ficha = {
   nome: string;
   conceito: string;
@@ -146,6 +182,7 @@ export type Ficha = {
   gangue: Gangue;
   companheiro: Companheiro;
   anotacoes: string;
+  escolhas: Escolhas;
 };
 
 export type FichaCompleta = Ficha & { id: string; tipo: 'pj' | 'npc'; segredo?: string };
@@ -207,7 +244,8 @@ export const PONTOS_ATRIBUTO = 4;
 export const PONTOS_ANTECEDENTE = 4;
 export const PONTOS_MONTARIA = 3;
 export const MAX_ANTECEDENTE_INICIAL = 2;
-export const MAX_ANTECEDENTE = 5;
+/** Livro: um Antecedente vai até 3 (Atributo Aprimorado e subidas de nível). */
+export const MAX_ANTECEDENTE = 3;
 /** Defesa na ficha: começa em 0 (livro, seção 4). */
 export const DEFESA_MIN = -2;
 export const DEFESA_MAX = 4;
@@ -365,6 +403,7 @@ export function fichaNova(nome: string, classe: string | null, criacao: boolean)
     gangue: gangueNova(),
     companheiro: { nome: '', especie: '', dor: 0, vida: 0 },
     anotacoes: '',
+    escolhas: escolhasNovas(),
   };
   sincronizarRecursos(f);
   return f;
@@ -377,3 +416,22 @@ export const semAcento = (t: string) =>
     .replace(/[̀-ͯ]/g, '')
     .replace(/[–—]/g, '-')
     .replace(/…/g, '...');
+
+/** Confere as escolhas antes de travar: devolve o motivo do problema, ou null se estão completas. */
+export function problemaEscolhas(f: Ficha, e: Escolhas): string | null {
+  const c = escolhasDa(f.classe);
+  if (!c) return 'Esta ficha não tem classe.';
+  const origem = c.origens.find((o) => o.id === e.origem);
+  if (!origem) return 'Escolha a Origem.';
+  if (origem.pergunta && !e.origemNota.trim()) return 'Responda a pergunta da sua Origem.';
+  if (!e.instinto.trim()) return 'Escolha o Instinto.';
+  if (!c.instintoLivre && !c.instintos.some((i) => i.nome === e.instinto)) return 'Instinto inválido.';
+  if (e.aparencia.length !== c.aparencia.length || e.aparencia.some((a) => !a.trim()))
+    return 'Escolha uma Aparência em cada linha.';
+  if (e.posses.length !== c.possesQtd || e.posses.some((p) => !c.posses.some((x) => x.nome === p)))
+    return `Escolha ${c.possesQtd} Posses Especiais.`;
+  if (new Set(e.posses).size !== e.posses.length) return 'Escolha Posses diferentes.';
+  const lacunas = lacunasDa(c.trilha.frase).length - 1;
+  if (e.lacunas.length !== lacunas || e.lacunas.some((l) => !l.trim())) return 'Complete a frase da Trilha de Redenção.';
+  return null;
+}

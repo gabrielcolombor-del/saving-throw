@@ -21,6 +21,7 @@ import {
 import { Dependentes } from './Dependentes';
 import { DiarioGrupo } from './DiarioGrupo';
 import { Ficha } from './Ficha';
+import { Manual } from './Manual';
 import { Numero, Passo, Quadro, Titulo, Topo, cx, type Agir } from './ui';
 import s from './wwe.module.css';
 
@@ -30,7 +31,7 @@ export function TelaJogador({ estado, agir, sair }: { estado: EstadoJogador; agi
   // A loja é a exceção: só aparece quando o mestre abre.
   const pode = (p: PermissaoId) => (p === 'compras' ? permissoes.compras : true);
   const [senhaAberta, setSenhaAberta] = useState(false);
-  const [aba, setAba] = useState<'ficha' | 'dependentes' | 'diario'>('ficha');
+  const [aba, setAba] = useState<'ficha' | 'dependentes' | 'diario' | 'manual'>('ficha');
   const dependentes = dependentesDa(ficha);
 
   return (
@@ -45,17 +46,20 @@ export function TelaJogador({ estado, agir, sair }: { estado: EstadoJogador; agi
               ? ([['dependentes', 'Companheiro', 'fa-paw']] as const)
               : []),
           ['diario', 'Diário do grupo', 'fa-book-open'],
+          ['manual', 'Manual', 'fa-book'],
         ]}
         atual={aba}
         mudar={(id) => {
-          setAba(id as 'ficha' | 'dependentes' | 'diario');
+          setAba(id as 'ficha' | 'dependentes' | 'diario' | 'manual');
           window.scrollTo({ top: 0 });
         }}
         sair={sair}
       />
-      <div className={s.corpo}>
+      <div className={cx(s.corpo, aba === 'manual' && s.corpoInteiro)}>
         <div className={s.principal}>
-          {aba === 'diario' ? (
+          {aba === 'manual' ? (
+            <Manual />
+          ) : aba === 'diario' ? (
             <DiarioGrupo
               diario={estado.diario}
               mapaVersao={estado.mapaVersao}
@@ -73,7 +77,7 @@ export function TelaJogador({ estado, agir, sair }: { estado: EstadoJogador; agi
             </>
           )}
         </div>
-        <aside className={s.lateral}>
+        <aside className={s.lateral} hidden={aba === 'manual'}>
           <MeusPedidos pedidos={estado.pedidos} />
           <Pontos ficha={ficha} agir={agir} pode />
           <Evolucao ficha={ficha} agir={agir} pode anotarXp />

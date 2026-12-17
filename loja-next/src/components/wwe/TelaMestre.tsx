@@ -12,6 +12,7 @@ import {
   type FichaCompleta,
   type Pedido,
 } from '@/lib/wwe/regras';
+import { Manual } from './Manual';
 import { DiarioGrupo } from './DiarioGrupo';
 import { Dependentes } from './Dependentes';
 import { Ficha } from './Ficha';
@@ -19,7 +20,7 @@ import { TelaJogador } from './TelaJogador';
 import { Circulos, Passo, Quadro, Registros, Texto, Titulo, Topo, cx, type Agir } from './ui';
 import s from './wwe.module.css';
 
-type Aba = 'mesa' | 'diario' | 'acessos';
+type Aba = 'mesa' | 'diario' | 'acessos' | 'manual';
 
 /*
  * Tela do mestre: acompanha as fichas de jogadores e NPCs. Dados, testes, iniciativa e Medo
@@ -70,6 +71,7 @@ export function TelaMestre({
           ['mesa', 'Fichas', 'fa-users'],
           ['diario', 'Diário do grupo', 'fa-book-open'],
           ['acessos', 'Acessos', 'fa-key'],
+          ['manual', 'Manual', 'fa-book'],
         ]}
         atual={aba}
         mudar={(id) => {
@@ -84,6 +86,7 @@ export function TelaMestre({
           {aba === 'diario' && (
             <DiarioGrupo diario={estado.diario} mapaVersao={estado.mapaVersao} agir={agir} mestre meuId={null} />
           )}
+          {aba === 'manual' && <Manual />}
           {aba === 'acessos' && <Acessos estado={estado} agir={agir} senhas={senhas} ver={ver} />}
           {aba === 'mesa' && aberta && (
             <FichaDoMestre key={aberta.id} ficha={aberta} outras={estado.fichas} agir={agir} voltar={() => abrir(null)} />

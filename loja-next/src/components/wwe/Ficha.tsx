@@ -29,6 +29,7 @@ import {
   type Item,
   type PermissaoId,
 } from '@/lib/wwe/regras';
+import { EscolherQuemE, ResumoQuemE, TrilhaRedencao } from './Escolhas';
 import { Circulos, Numero, Passo, Quadro, Texto, TextoLivro, Titulo, cx, type Agir } from './ui';
 import s from './wwe.module.css';
 
@@ -88,7 +89,12 @@ export function Ficha({
           placeholder="Conceito: quem é você, em uma frase curta?"
           maxLength={200}
         />
+        {f.escolhas.concluida && (
+          <ResumoQuemE ficha={f} mestre={mestre} reabrir={() => void editar('reabrirEscolhas', true)} />
+        )}
       </header>
+
+      {!f.escolhas.concluida && classe && <EscolherQuemE key={f.id} ficha={f} agir={agir} />}
 
       <div className={s.fichaMetade}>
         <Quadro cheio titulo="Atributos">
@@ -364,6 +370,8 @@ export function Ficha({
         mestre={mestre}
         salvar={podeInventario ? (valor) => agir('contatos', { valor }) : undefined}
       />
+
+      <TrilhaRedencao ficha={f} mestre={mestre} agir={agir} />
 
       <Quadro titulo="Anotações">
         <Texto
