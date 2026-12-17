@@ -31,6 +31,7 @@ import {
   maxVidaCompanheiro,
   bloqueioHabilidade,
   escolhaLivreDaCriacao,
+  periciasLivresDaCriacao,
   vagasHabilidade,
   vezesDa,
   pontosRestantes,
@@ -942,14 +943,26 @@ async function acaoDaMesa(c: PoolClient, tipo: string, corpo: Corpo): Promise<st
 }
 
 /** Jogador marcou algo que passa pelo mestre: confere se vale e guarda como pedido, sem mudar a ficha. */
-/** A Habilidade escolhida na criação (1 por personagem) não passa pelo mestre. */
+/** Na criação, 1 Habilidade e as Perícias iniciais (2, Estudioso 3) não passam pelo mestre. */
 async function criacaoLivre(c: PoolClient, sessao: Sessao & { papel: 'jogador' }, tipo: string, corpo: Corpo) {
-  if (tipo !== 'habilidade' || corpo.marcar !== true) return false;
+  const habilidade = tipo === 'habilidade' && corpo.marcar === true;
+  if (!habilidade && tipo !== 'pericia') return false;
   const { rows } = await c.query('SELECT dados FROM wwe_fichas WHERE id = $1', [sessao.fichaId]);
-  return !!rows[0] && escolhaLivreDaCriacao(atualizada(rows[0].dados));
+  if (!rows[0]) return false;
+  const f = atualizada(rows[0].dados);
+  if (habilidade) return escolhaLivreDaCriacao(f);
+  // Perícia nova (não virar Mestre) enquanto sobram as da criação.
+  return periciasLivresDaCriacao(f) > 0 && !f.pericias.some((x) => x.nome === corpo.nome);
 }
 
 async function pedir(c: PoolClient, sessao: Sessao & { papel: 'jogador' }, tipo: string, corpo: Corpo) {
+  if (tipo === 'pericia') {
+    const { rowCount } = await c.query(
+      `SELECT 1 FROM wwe_pedidos WHERE ficha_id = $1 AND tipo = 'pericia' AND situacao = 'pendente' AND corpo->>'nome' = $2`,
+      [sessao.fichaId, String(corpo.nome ?? '')],
+    );
+    if (rowCount) throw new ErroMesa('Essa Perícia já está pedida. Espere o mestre.');
+  }
   if (tipo === 'habilidade' && corpo.marcar === true) {
     // Pedidos de Habilidade ainda abertos ocupam vaga: não dá para pedir a mesma duas vezes nem passar do limite.
     const abertos = (

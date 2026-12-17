@@ -355,6 +355,11 @@ export function escolhidas(f: Ficha): string[] {
 /** Livro: 1 escolhida na criação e mais 1 a cada nível (a da Origem vem por fora). */
 export const vagasHabilidade = (f: Ficha) => f.nivel - escolhidas(f).length;
 
+/** Perícias da criação: 2 para todos, 3 para o Estudioso. Entram sem pedir ao mestre. */
+export const periciasIniciais = (f: Ficha) => (f.classe === 'estudioso' ? 3 : 2);
+export const periciasLivresDaCriacao = (f: Ficha) =>
+  f.nivel === 1 ? Math.max(0, periciasIniciais(f) - f.pericias.length) : 0;
+
 /** A Habilidade da criação da ficha (nível 1, nenhuma escolhida ainda) entra sem pedir ao mestre. */
 export const escolhaLivreDaCriacao = (f: Ficha) => f.nivel === 1 && escolhidas(f).length === 0;
 
