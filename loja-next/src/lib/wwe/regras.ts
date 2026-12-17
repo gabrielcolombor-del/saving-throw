@@ -339,7 +339,24 @@ export function habilidadesDaFicha(f: Ficha): Habilidade[] {
 }
 
 /** Livro: começa com as iniciais, a da Origem e mais 1; ganha 1 a cada nível. */
-export const vagasHabilidade = (f: Ficha) => f.nivel + 1 - f.aprendidos.length;
+/** A Habilidade que a Origem deu (não conta nas escolhas do jogador). */
+export const habilidadeDaOrigem = (f: Ficha): string | null =>
+  escolhasDa(f.classe)?.origens.find((o) => o.id === f.escolhas.origem)?.habilidade ?? null;
+
+/** Habilidades que o jogador escolheu: as marcadas, menos a da Origem. */
+export function escolhidas(f: Ficha): string[] {
+  const lista = [...f.aprendidos];
+  const daOrigem = habilidadeDaOrigem(f);
+  const i = daOrigem ? lista.indexOf(daOrigem) : -1;
+  if (i >= 0) lista.splice(i, 1);
+  return lista;
+}
+
+/** Livro: 1 escolhida na criação e mais 1 a cada nível (a da Origem vem por fora). */
+export const vagasHabilidade = (f: Ficha) => f.nivel - escolhidas(f).length;
+
+/** A Habilidade da criação da ficha (nível 1, nenhuma escolhida ainda) entra sem pedir ao mestre. */
+export const escolhaLivreDaCriacao = (f: Ficha) => f.nivel === 1 && escolhidas(f).length === 0;
 
 /** Por que o jogador ainda não pode marcar esta Habilidade (null = pode). */
 export function bloqueioHabilidade(f: Ficha, h: Habilidade): string | null {

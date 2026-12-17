@@ -843,7 +843,7 @@ function Habilidades({
         </summary>
         <p className={s.apoio}>
           {pode
-            ? 'Marque a caixa: a Habilidade sobe para as que você tem. No total você marca nível + 1 (a da Origem, mais 1 no começo e 1 por nível).'
+            ? 'Marque a caixa: a Habilidade sobe para as que você tem. Você escolhe 1 na criação da ficha (entra na hora) e mais 1 a cada nível (essas o mestre libera). A da Origem vem por fora.'
             : 'Para marcar Habilidades novas, peça ao mestre para liberar.'}
         </p>
         <div className={s.pilha}>
