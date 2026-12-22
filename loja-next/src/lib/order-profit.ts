@@ -15,11 +15,13 @@ export const PORTES: Record<Porte, { label: string; altura: number; porMesa: num
 
 /** Resina (Photon Mono 4) ou filamento (Bambu A1 / K1 SE). */
 export type Material = 'resina' | 'filamento';
+/** Tipo do item na venda: impressão em resina, em filamento, ou outro (escudo, MDF, encomenda) com custo digitado. */
+export type ItemTipo = Material | 'outro';
 
 export type OrderItem = {
   nome: string;
-  /** Material deste item: um pedido pode misturar peças de resina e de filamento. */
-  material: Material;
+  /** Tipo deste item: um pedido pode misturar resina, filamento e outros produtos. */
+  material: ItemTipo;
   /** Item fora do catálogo do site (nome livre). A rota de vendas marca pelo nome. */
   personalizado: boolean;
   porte: Porte;
@@ -33,6 +35,8 @@ export type OrderItem = {
   precoUnit: number;
   /** Custo extra por peça: pintura, caixa especial etc. */
   extra: number;
+  /** Só no tipo "outro": custo de fabricação por unidade, digitado. */
+  custoUnit: number;
 };
 
 export type OrderCosts = {
@@ -97,6 +101,8 @@ export function porteFromAltura(alturaMm: number): Porte {
 
 export type OrderResult = {
   pecas: number;
+  /** Peças de resina ou filamento (sem os itens "outro"). */
+  pecasImpressas: number;
   receitaBruta: number;
   receita: number;
   custos: {
@@ -104,6 +110,8 @@ export type OrderResult = {
     resina: number;
     /** Filamento gasto. */
     filamento: number;
+    /** Custo digitado dos itens do tipo "outro". */
+    outros: number;
     impressao: number;
     trabalhoPecas: number;
     extras: number;
@@ -133,7 +141,7 @@ export function sanitizeOrder(rawItems: unknown, rawCosts: unknown): { items: Or
     const porte = (Object.keys(PORTES) as Porte[]).includes(i.porte as Porte) ? (i.porte as Porte) : 'medio';
     return {
       nome: String(i.nome ?? '').trim().slice(0, 120),
-      material: i.material === 'filamento' || i.material === 'resina' ? i.material : materialPadrao,
+      material: i.material === 'filamento' || i.material === 'resina' || i.material === 'outro' ? i.material : materialPadrao,
       personalizado: i.personalizado === true,
       porte,
       alturaMm: n(i.alturaMm),
@@ -141,9 +149,10 @@ export function sanitizeOrder(rawItems: unknown, rawCosts: unknown): { items: Or
       quantidade: Math.max(1, Math.round(n(i.quantidade, 1))),
       precoUnit: n(i.precoUnit),
       extra: n(i.extra),
+      custoUnit: n(i.custoUnit),
     };
   });
-  const pecas = items.reduce((s, i) => s + i.quantidade, 0);
+  const pecasImpressas = items.filter((i) => i.material !== 'outro').reduce((s, i) => s + i.quantidade, 0);
   const costs: OrderCosts = {
     material: materialPadrao,
     resinaKg: n(c.resinaKg ?? DEFAULT_COSTS.resinaKg),
@@ -154,7 +163,7 @@ export function sanitizeOrder(rawItems: unknown, rawCosts: unknown): { items: Or
     trabalhoPorPeca: n(c.trabalhoPorPeca ?? DEFAULT_COSTS.trabalhoPorPeca),
     impressoes: Math.max(1, Math.round(n(c.impressoes, 1))),
     // Nunca menos que as peças do próprio pedido.
-    pecasNasImpressoes: Math.max(pecas, Math.round(n(c.pecasNasImpressoes))),
+    pecasNasImpressoes: Math.max(pecasImpressas, Math.round(n(c.pecasNasImpressoes))),
     frete: n(c.frete),
     taxaPct: Math.min(100, n(c.taxaPct)),
     desconto: n(c.desconto),
@@ -172,19 +181,24 @@ export function computeOrder(items: OrderItem[], costs: OrderCosts): OrderResult
   const gramasFilamento = items.filter((i) => i.material === 'filamento').reduce((s, i) => s + i.quantidade * i.resinaG, 0);
   const resina = gramasResina * (costs.resinaKg / 1000);
   const filamento = gramasFilamento * (costs.filamentoKg / 1000);
-  // Energia e trabalho da impressão são divididos entre todas as peças que estavam na mesa.
-  const pecasNaMesa = Math.max(pecas, costs.pecasNasImpressoes, 1);
-  const impressao = pecas > 0
-    ? costs.impressoes * (costs.energiaPorImpressao + costs.trabalhoPorImpressao) * (pecas / pecasNaMesa)
+  // Energia e trabalho valem só para as peças impressas; itens "outro" já trazem o custo digitado.
+  const impressas = items.filter((i) => i.material !== 'outro');
+  const pecasImpressas = impressas.reduce((s, i) => s + i.quantidade, 0);
+  // Energia da impressão é dividida entre todas as peças que estavam na mesa.
+  const pecasNaMesa = Math.max(pecasImpressas, costs.pecasNasImpressoes, 1);
+  const impressao = pecasImpressas > 0
+    ? costs.impressoes * (costs.energiaPorImpressao + costs.trabalhoPorImpressao) * (pecasImpressas / pecasNaMesa)
     : 0;
-  const trabalhoPecas = pecas * costs.trabalhoPorPeca;
-  const extras = items.reduce((s, i) => s + i.quantidade * i.extra, 0);
+  const trabalhoPecas = pecasImpressas * costs.trabalhoPorPeca;
+  const extras = impressas.reduce((s, i) => s + i.quantidade * i.extra, 0);
+  const outros = items.filter((i) => i.material === 'outro').reduce((s, i) => s + i.quantidade * i.custoUnit, 0);
   const embalagem = pecas > 0 ? costs.embalagem : 0;
   const taxa = receita * (costs.taxaPct / 100);
 
   const parts = {
     resina: money(resina),
     filamento: money(filamento),
+    outros: money(outros),
     impressao: money(impressao),
     trabalhoPecas: money(trabalhoPecas),
     extras: money(extras),
@@ -196,6 +210,7 @@ export function computeOrder(items: OrderItem[], costs: OrderCosts): OrderResult
   const lucro = money(receita - custoTotal);
   return {
     pecas,
+    pecasImpressas,
     receitaBruta: money(receitaBruta),
     receita: money(receita),
     custos: parts,
