@@ -248,10 +248,12 @@ export function Admin() {
         var salePecasEdited = false;
         var saleCatalog = [];
         var SALE_COSTS_KEY = 'st-sale-costs';
-        var SALE_SAVED_COSTS = ['resinaKg', 'embalagem', 'energiaPorImpressao', 'trabalhoPorPeca'];
+        var SALE_SAVED_COSTS = ['resinaKg', 'filamentoKg', 'embalagem', 'energiaPorImpressao', 'trabalhoPorPeca'];
+        // Venda de impressão: resina ou filamento. Cada material guarda os próprios custos (energia, trabalho...).
+        var saleMaterial = 'resina';
         var SALE_ALL_COSTS = SALE_SAVED_COSTS.concat(['frete', 'impressoes', 'pecasNasImpressoes']);
 
-        // Peças do site que podem entrar num pedido: o nome do item precisa bater exatamente com uma delas.
+        // Produtos do site sugeridos nos campos de item (o item pode ter qualquer nome).
         async function loadSaleCatalog() {
             try {
                 var res = await fetch('/api/admin/products?catalog=1', { headers: { 'Authorization': `Bearer ${token}` }, cache: 'no-store' });
@@ -262,6 +264,7 @@ export function Admin() {
             var list = document.getElementById('sale-catalog');
             if (list) list.innerHTML = saleCatalog.map(c => `<option value="${escAttr(c.name)}"></option>`).join('');
             saleItems.forEach((_, i) => checkSaleItemName(i));
+            checkSaleItemName('simple');
         }
 
         function findCatalogEntry(name) {
@@ -269,48 +272,94 @@ export function Admin() {
             return saleCatalog.find(c => c.name === n) || null;
         }
 
+        // Etiqueta "do site" / "por fora" ao lado do nome do item. Só informa, não bloqueia.
         function checkSaleItemName(i) {
             var el = document.getElementById('sale-item-nome-' + i);
-            if (!el) return;
-            var ok = saleItems[i]?.personalizado || !saleCatalog.length || !!findCatalogEntry(el.value);
-            el.setCustomValidity(ok ? '' : 'Escolha uma peça da lista do site (nome exato).');
-            el.classList.toggle('border-red-500', !ok && el.value.trim() !== '');
+            var tag = document.getElementById('sale-item-tag-' + i);
+            if (!el || !tag) return;
+            var nome = el.value.trim();
+            var site = !!findCatalogEntry(nome);
+            tag.textContent = !nome ? '' : site ? 'do site' : 'por fora';
+            tag.className = !nome ? '' : 'ml-1 px-1.5 py-px rounded text-[9px] ' + (site ? 'bg-emerald-100 text-emerald-800' : 'bg-amber-100 text-amber-800');
         }
         var brlFmt = (v) => `R$ ${Number(v || 0).toFixed(2).replace('.', ',')}`;
         var escAttr = (s) => String(s ?? '').replace(/&/g, '&amp;').replace(/"/g, '&quot;').replace(/</g, '&lt;');
 
-        function loadSaleCostDefaults() {
-            try { return { ...DEFAULT_COSTS, ...JSON.parse(localStorage.getItem(SALE_COSTS_KEY) || '{}') }; }
+        function loadSaleCostDefaults(material) {
+            try {
+                // Resina reaproveita os custos salvos antes de existir filamento.
+                var saved = localStorage.getItem(SALE_COSTS_KEY + '-' + material) || (material === 'resina' ? localStorage.getItem(SALE_COSTS_KEY) : null);
+                return { ...DEFAULT_COSTS, ...JSON.parse(saved || '{}') };
+            }
             catch (e) { return { ...DEFAULT_COSTS }; }
         }
 
         function newSaleItem(nome, preco, altura) {
             var h = Number(altura) || PORTES.medio.altura;
-            return { nome: nome || '', personalizado: false, produtoNome: nome || '', porte: porteFromAltura(h), alturaMm: h, resinaG: estimateResinG(h), resinaManual: false, quantidade: 1, precoUnit: Number(preco) || 0, extra: 0 };
+            var filamento = saleMaterial === 'filamento';
+            return { nome: nome || '', personalizado: false, produtoNome: nome || '', porte: porteFromAltura(h), alturaMm: h, resinaG: filamento ? 0 : estimateResinG(h), resinaManual: filamento, quantidade: 1, precoUnit: Number(preco) || 0, extra: 0 };
         }
 
         function setSaleCost(k, v) { var el = document.getElementById('sale-cost-' + k); if (el) el.value = v; }
         function readSaleCosts() {
             var o = {};
             SALE_ALL_COSTS.forEach(k => { o[k] = parseFloat(document.getElementById('sale-cost-' + k)?.value) || 0; });
+            o.material = saleMaterial;
             return o;
         }
 
-        function openSaleModal(productName, price, altura) {
+        // tipo: tipo do produto de onde a venda foi aberta. Arsenal (escudo, MDF) não é impressão: abre a venda simplificada.
+        function openSaleModal(productName, price, altura, tipo) {
+            saleMaterial = tipo === 'filamento' ? 'filamento' : 'resina';
             saleItems = [newSaleItem(productName, price, altura)];
             salePecasEdited = false;
             document.getElementById('modal-sale-client').value = '';
             document.getElementById('modal-sale-phone').value = '';
             document.getElementById('modal-sale-canal').value = 'Site';
-            var c = loadSaleCostDefaults();
-            SALE_SAVED_COSTS.forEach(k => setSaleCost(k, c[k]));
             setSaleCost('frete', 0); setSaleCost('impressoes', 1);
             ['valor', 'custo', 'frete'].forEach(k => { var el = document.getElementById('sale-simple-' + k); if (el) el.value = ''; });
-            setSaleMode('completa');
-            renderSaleItems();
-            updateSaleSummary();
+            var simpleItem = document.getElementById('sale-item-nome-simple');
+            if (simpleItem) simpleItem.value = '';
+            var naoImpressao = tipo === 'arsenal' || tipo === 'escudo';
+            if (naoImpressao) {
+                if (simpleItem) simpleItem.value = productName || '';
+                var v = document.getElementById('sale-simple-valor'); if (v && Number(price)) v.value = Number(price);
+            }
+            setSaleMaterial(saleMaterial, true);
+            setSaleMode(naoImpressao ? 'simples' : 'completa');
             document.getElementById('modal-sale').classList.remove('hidden');
             loadSaleCatalog();
+        }
+
+        // Resina ou filamento: troca os campos dos itens, o preço do material e os custos salvos.
+        function setSaleMaterial(material, keepItems) {
+            saleMaterial = material === 'filamento' ? 'filamento' : 'resina';
+            var filamento = saleMaterial === 'filamento';
+            var c = loadSaleCostDefaults(saleMaterial);
+            SALE_SAVED_COSTS.forEach(k => setSaleCost(k, c[k]));
+            var on = 'bg-black text-[#EBE3CB] border-black', off = 'bg-white text-zinc-500 border-zinc-300 hover:text-black';
+            [['resina', !filamento], ['filamento', filamento]].forEach(([m, active]) => {
+                var b = document.getElementById('sale-material-' + m);
+                if (!b) return;
+                b.setAttribute('aria-pressed', String(active));
+                on.split(' ').forEach(cl => b.classList.toggle(cl, active));
+                off.split(' ').forEach(cl => b.classList.toggle(cl, !active));
+            });
+            document.getElementById('sale-cost-wrap-resinaKg')?.classList.toggle('hidden', filamento);
+            document.getElementById('sale-cost-wrap-filamentoKg')?.classList.toggle('hidden', !filamento);
+            var hint = document.getElementById('sale-items-hint');
+            if (hint) hint.textContent = filamento
+                ? 'Qualquer item pode entrar; os produtos do site aparecem como sugestão. Use o peso que o fatiador mostra (já com suportes). O preço un. é o valor final, já com descontos.'
+                : 'Qualquer item pode entrar; os produtos do site aparecem como sugestão. Digite o peso da miniatura sem suportes (do fatiador); o cálculo conta 170% desse peso para incluir os suportes (10 g viram 17 g). Sem o peso, ele é estimado pela altura. O preço un. é o valor final, já com descontos.';
+            if (!keepItems) {
+                // Os pesos de resina e de filamento não se comparam: zera ou volta à estimativa.
+                saleItems.forEach(it => {
+                    it.resinaManual = filamento;
+                    it.resinaG = filamento ? 0 : estimateResinG(it.alturaMm);
+                });
+            }
+            renderSaleItems();
+            updateSaleSummary();
         }
 
         // Venda simplificada: só valor, custo de fabricação e frete. O bloco escondido fica desabilitado,
@@ -331,12 +380,12 @@ export function Admin() {
                 on.split(' ').forEach(c => b.classList.toggle(c, active));
                 off.split(' ').forEach(c => b.classList.toggle(c, !active));
             });
-            if (simples) { updateSimpleSaleSummary(); document.getElementById('sale-simple-valor')?.focus(); }
+            if (simples) { updateSimpleSaleSummary(); checkSaleItemName('simple'); document.getElementById('sale-item-nome-simple')?.focus(); }
         }
 
         function readSimpleSale() {
             var num = (id) => Math.max(0, parseFloat(document.getElementById(id)?.value) || 0);
-            return { valor: num('sale-simple-valor'), custoFabricacao: num('sale-simple-custo'), frete: num('sale-simple-frete') };
+            return { item: (document.getElementById('sale-item-nome-simple')?.value || '').trim(), valor: num('sale-simple-valor'), custoFabricacao: num('sale-simple-custo'), frete: num('sale-simple-frete') };
         }
 
         function updateSimpleSaleSummary() {
@@ -368,33 +417,29 @@ export function Admin() {
             var lbl = 'block text-[10px] font-bold uppercase text-zinc-500 mb-0.5';
             var inp = 'w-full p-2 bg-white text-zinc-900 border border-zinc-300 rounded-md text-xs font-semibold focus:border-black focus:outline-none';
             var tab = (on) => `px-2.5 py-1 rounded-md text-[10px] font-bold uppercase tracking-wider cursor-pointer border ${on ? 'bg-black text-[#EBE3CB] border-black' : 'bg-white text-zinc-500 border-zinc-300 hover:text-black'}`;
+            var filamento = saleMaterial === 'filamento';
             box.innerHTML = saleItems.map((it, i) => `
                 <div class="grid grid-cols-12 gap-2 items-end bg-zinc-50 border border-zinc-200 rounded-lg p-2.5">
-                    <div class="col-span-12 flex gap-1" role="tablist" aria-label="Tipo do item">
-                        <button type="button" role="tab" aria-selected="${!it.personalizado}" onclick="setSaleItemTipo(${i}, false)" class="${tab(!it.personalizado)}"><i class="fa-solid fa-store"></i> Peça do site</button>
-                        <button type="button" role="tab" aria-selected="${!!it.personalizado}" onclick="setSaleItemTipo(${i}, true)" class="${tab(it.personalizado)}"><i class="fa-solid fa-wand-magic-sparkles"></i> Impressão personalizada</button>
-                    </div>
-                    <div class="col-span-12 sm:col-span-5">${it.personalizado
-                        ? `<label class="${lbl}">Descrição da impressão</label>
-                        <input type="text" id="sale-item-nome-${i}" value="${escAttr(it.nome)}" oninput="updateSaleItem(${i}, 'nome', this.value)" placeholder="Ex.: Kit Régua Magias 3x" maxlength="120" autocomplete="off" class="${inp}" required>`
-                        : `<label class="${lbl}">Peça do site</label>
-                        <input type="text" list="sale-catalog" id="sale-item-nome-${i}" value="${escAttr(it.nome)}" oninput="updateSaleItem(${i}, 'nome', this.value)" placeholder="Digite e escolha da lista" autocomplete="off" class="${inp}" required>`}</div>
-                    <div class="col-span-7 sm:col-span-4"><label class="${lbl}">Porte</label>
+                    <div class="col-span-12 ${filamento ? 'sm:col-span-6' : 'sm:col-span-5'}"><label class="${lbl}">Item <span id="sale-item-tag-${i}"></span></label>
+                        <input type="text" list="sale-catalog" id="sale-item-nome-${i}" value="${escAttr(it.nome)}" oninput="updateSaleItem(${i}, 'nome', this.value)" placeholder="Qualquer item, ou escolha um do site" maxlength="120" autocomplete="off" class="${inp}" required></div>
+                    ${filamento ? '' : `<div class="col-span-7 sm:col-span-4"><label class="${lbl}">Porte</label>
                         <select id="sale-item-porte-${i}" onchange="updateSaleItem(${i}, 'porte', this.value)" class="${inp}">
                             ${Object.entries(PORTES).map(([k, p]) => `<option value="${k}" ${k === it.porte ? 'selected' : ''}>${p.label}</option>`).join('')}
                         </select></div>
                     <div class="col-span-5 sm:col-span-3"><label class="${lbl}">Altura (mm)</label>
-                        <input type="number" min="0" step="1" id="sale-item-altura-${i}" value="${it.alturaMm}" oninput="updateSaleItem(${i}, 'alturaMm', this.value)" class="${inp}"></div>
-                    <div class="col-span-4 sm:col-span-3"><label class="${lbl}" title="Peso da miniatura sem suportes. O cálculo conta 170% desse peso para incluir os suportes. Estimado pela altura; troque pelo peso do fatiador.">Peso da mini (g)</label>
+                        <input type="number" min="0" step="1" id="sale-item-altura-${i}" value="${it.alturaMm}" oninput="updateSaleItem(${i}, 'alturaMm', this.value)" class="${inp}"></div>`}
+                    <div class="${filamento ? 'col-span-6 sm:col-span-3' : 'col-span-4 sm:col-span-3'}">${filamento
+                        ? `<label class="${lbl}" title="Peso de filamento que o fatiador mostra para a peça, já com suportes">Filamento (g/peça)</label>`
+                        : `<label class="${lbl}" title="Peso da miniatura sem suportes. O cálculo conta 170% desse peso para incluir os suportes. Estimado pela altura; troque pelo peso do fatiador.">Peso da mini (g)</label>`}
                         <input type="number" min="0" step="0.1" id="sale-item-resina-${i}" value="${it.resinaG}" oninput="updateSaleItem(${i}, 'resinaG', this.value)" class="${inp}"></div>
-                    <div class="col-span-3 sm:col-span-2"><label class="${lbl}">Qtd</label>
+                    <div class="${filamento ? 'col-span-6 sm:col-span-3' : 'col-span-3 sm:col-span-2'}"><label class="${lbl}">Qtd</label>
                         <input type="number" min="1" step="1" value="${it.quantidade}" oninput="updateSaleItem(${i}, 'quantidade', this.value)" class="${inp}"></div>
                     <div class="col-span-5 sm:col-span-3"><label class="${lbl}">Preço un. (R$)</label>
                         <input type="number" min="0" step="0.01" id="sale-item-preco-${i}" value="${it.precoUnit}" oninput="updateSaleItem(${i}, 'precoUnit', this.value)" class="${inp}" title="Valor final, já com descontos"></div>
-                    <div class="col-span-9 sm:col-span-3"><label class="${lbl}" title="Pintura, caixa especial ou outro custo por peça">Extra/peça (R$)</label>
+                    <div class="col-span-4 sm:col-span-3"><label class="${lbl}" title="Pintura, caixa especial ou outro custo por peça">Extra/peça (R$)</label>
                         <input type="number" min="0" step="0.01" value="${it.extra}" oninput="updateSaleItem(${i}, 'extra', this.value)" class="${inp}"></div>
-                    <div class="col-span-3 sm:col-span-1 flex justify-end">
-                        <button type="button" onclick="removeSaleItem(${i})" ${saleItems.length <= 1 ? 'disabled' : ''} class="w-8 h-8 rounded-md text-zinc-400 hover:text-red-600 hover:bg-white disabled:opacity-30 cursor-pointer" title="Remover item" aria-label="Remover item"><i class="fa-solid fa-trash"></i></button>
+                    <div class="col-span-3 ${filamento ? 'sm:col-span-6' : 'sm:col-span-1'} flex justify-end">
+                        <button type="button" onclick="removeSaleItem(${i})" ${saleItems.length <= 1 ? 'disabled' : ''} class="w-9 h-9 rounded-md text-zinc-400 hover:text-red-600 hover:bg-white disabled:opacity-30 cursor-pointer" title="Remover item" aria-label="Remover item"><i class="fa-solid fa-trash"></i></button>
                     </div>
                 </div>
             `).join('');
@@ -410,14 +455,16 @@ export function Admin() {
             if (field === 'nome') {
                 checkSaleItemName(i);
                 // Peça escolhida da lista: preenche preço, altura, porte e resina estimada.
-                var entry = it.personalizado ? null : findCatalogEntry(value);
+                var entry = findCatalogEntry(value);
                 if (entry && entry.name !== it.produtoNome) {
                     it.produtoNome = entry.name;
-                    var h = Number((String(entry.description).match(/Altura aproximada:\s*(\d+)/) || [])[1]) || it.alturaMm;
-                    it.alturaMm = h;
-                    it.porte = porteFromAltura(h);
                     if (entry.price) it.precoUnit = Number(entry.price);
-                    if (!it.resinaManual) it.resinaG = estimateResinG(h);
+                    var h = Number((String(entry.description).match(/Altura aproximada:\s*(\d+)/) || [])[1]) || it.alturaMm;
+                    if (saleMaterial === 'resina') {
+                        it.alturaMm = h;
+                        it.porte = porteFromAltura(h);
+                        if (!it.resinaManual) it.resinaG = estimateResinG(h);
+                    }
                     var set = (id, v) => { var el = document.getElementById(id); if (el) el.value = v; };
                     set('sale-item-altura-' + i, it.alturaMm);
                     set('sale-item-porte-' + i, it.porte);
@@ -441,17 +488,6 @@ export function Admin() {
             updateSaleSummary();
         }
 
-        // Troca o item entre peça do site e impressão personalizada (nome livre, fora do catálogo).
-        function setSaleItemTipo(i, personalizado) {
-            var it = saleItems[i];
-            if (!it || it.personalizado === personalizado) return;
-            it.personalizado = personalizado;
-            it.nome = ''; it.produtoNome = '';
-            renderSaleItems();
-            updateSaleSummary();
-            document.getElementById('sale-item-nome-' + i)?.focus();
-        }
-
         function onSalePecasInput() { salePecasEdited = true; updateSaleSummary(); }
 
         function updateSaleSummary() {
@@ -466,7 +502,7 @@ export function Admin() {
             document.getElementById('sale-summary').innerHTML = `
                 ${row(`Receita (${r.pecas} ${r.pecas === 1 ? 'peça' : 'peças'})`, r.receita, 'font-bold text-black')}
                 <div class="border-t border-zinc-200 my-1.5"></div>
-                ${row('Resina (170% do peso, com suportes)', r.custos.resina)}
+                ${row(saleMaterial === 'filamento' ? 'Filamento' : 'Resina (170% do peso, com suportes)', r.custos.material)}
                 ${row('Energia', r.custos.impressao)}
                 ${row('Trabalho (impressão + acabamento)', r.custos.trabalhoPecas)}
                 ${r.custos.extras ? row('Extras (pintura etc.)', r.custos.extras) : ''}
@@ -487,6 +523,7 @@ export function Admin() {
             var canal = document.getElementById('modal-sale-canal').value;
             if (saleMode === 'simples') {
                 var simples = readSimpleSale();
+                if (!simples.item) { alert('Informe o item vendido.'); document.getElementById('sale-item-nome-simple')?.focus(); return; }
                 if (!(simples.valor > 0)) { alert('Informe o valor da venda.'); document.getElementById('sale-simple-valor')?.focus(); return; }
                 var sbtn = e.submitter;
                 try {
@@ -507,9 +544,9 @@ export function Admin() {
                 finally { if (sbtn) sbtn.disabled = false; }
                 return;
             }
-            var invalid = saleItems.findIndex(it => !it.personalizado && saleCatalog.length && !findCatalogEntry(it.nome));
+            var invalid = saleItems.findIndex(it => !String(it.nome || '').trim());
             if (invalid >= 0) {
-                alert('Escolha cada peça do site da lista (nome exato), ou mude o item para Impressão personalizada.');
+                alert('Dê um nome para cada item.');
                 document.getElementById('sale-item-nome-' + invalid)?.focus();
                 return;
             }
@@ -518,7 +555,7 @@ export function Admin() {
             try {
                 // Guarda os custos que costumam se repetir para a próxima venda.
                 var keep = {}; SALE_SAVED_COSTS.forEach(k => { keep[k] = custos[k]; });
-                try { localStorage.setItem(SALE_COSTS_KEY, JSON.stringify(keep)); } catch (err) {}
+                try { localStorage.setItem(SALE_COSTS_KEY + '-' + saleMaterial, JSON.stringify(keep)); } catch (err) {}
 
                 if (btn) btn.disabled = true;
                 var res = await fetch('/api/admin/finance', {
@@ -793,7 +830,7 @@ export function Admin() {
                                 </div>
                                 <div class="mt-3 pt-2.5 border-t border-zinc-100 flex justify-between items-center">
                                     ${priceHtml}
-                                    <button onclick="openSaleModal('${p.name.replace(/'/g, "\\'")}', '${mainPrice}', '${((p.description || '').match(/Altura aproximada:\s*(\d+)/) || [])[1] || ''}')" class="bg-black hover:bg-zinc-800 text-[#EBE3CB] text-[10px] font-bold uppercase px-3 py-1.5 rounded-md flex items-center gap-1 cursor-pointer shadow-xs">
+                                    <button onclick="openSaleModal('${p.name.replace(/'/g, "\\'")}', '${mainPrice}', '${((p.description || '').match(/Altura aproximada:\s*(\d+)/) || [])[1] || ''}', '${p.type || ''}')" class="bg-black hover:bg-zinc-800 text-[#EBE3CB] text-[10px] font-bold uppercase px-3 py-1.5 rounded-md flex items-center gap-1 cursor-pointer shadow-xs">
                                         <i class="fa-solid fa-cart-shopping text-amber-500"></i> Registrar Venda
                                     </button>
                                 </div>
@@ -1341,7 +1378,7 @@ export function Admin() {
 (window as any).addSaleItem = addSaleItem;
 (window as any).removeSaleItem = removeSaleItem;
 (window as any).updateSaleItem = updateSaleItem;
-(window as any).setSaleItemTipo = setSaleItemTipo;
+(window as any).setSaleMaterial = setSaleMaterial;
 (window as any).setSaleMode = setSaleMode;
 (window as any).updateSimpleSaleSummary = updateSimpleSaleSummary;
 (window as any).updateSaleSummary = updateSaleSummary;
@@ -1946,11 +1983,16 @@ export function Admin() {
                 </div>
 
                 <div class="flex gap-1" role="tablist" aria-label="Tipo de registro">
-                    <button type="button" role="tab" id="sale-mode-completa" onclick="setSaleMode('completa')" class="px-3 py-1.5 rounded-md text-[11px] font-bold uppercase tracking-wider cursor-pointer border"><i class="fa-solid fa-list-check"></i> Venda completa</button>
+                    <button type="button" role="tab" id="sale-mode-completa" onclick="setSaleMode('completa')" class="px-3 py-1.5 rounded-md text-[11px] font-bold uppercase tracking-wider cursor-pointer border"><i class="fa-solid fa-print"></i> Venda de impressão</button>
                     <button type="button" role="tab" id="sale-mode-simples" onclick="setSaleMode('simples')" class="px-3 py-1.5 rounded-md text-[11px] font-bold uppercase tracking-wider cursor-pointer border"><i class="fa-solid fa-bolt"></i> Venda simplificada</button>
                 </div>
 
                 <fieldset id="sale-simple" class="space-y-3 min-w-0" disabled hidden>
+                    <p class="text-[10px] text-zinc-500 -mt-1">Para o que não é impressão: escudo do mestre, MDF, encomendas e o que não está no site.</p>
+                    <div>
+                        <label for="sale-item-nome-simple" class="block text-xs font-bold uppercase text-zinc-600 mb-1">Item vendido * <span id="sale-item-tag-simple"></span></label>
+                        <input type="text" list="sale-catalog" id="sale-item-nome-simple" oninput="checkSaleItemName('simple')" maxlength="120" autocomplete="off" placeholder="Qualquer item, ou escolha um do site" class="w-full p-2.5 bg-zinc-50 text-zinc-900 border border-zinc-300 rounded-lg text-xs font-semibold focus:border-black focus:outline-none" required>
+                    </div>
                     <div class="grid grid-cols-1 sm:grid-cols-3 gap-3">
                         <label class="block text-xs font-bold uppercase text-zinc-600">Valor da venda (R$) *
                             <input type="number" min="0.01" step="0.01" id="sale-simple-valor" oninput="updateSimpleSaleSummary()" class="mt-1 w-full p-2.5 bg-zinc-50 text-zinc-900 border border-zinc-300 rounded-lg text-xs font-semibold focus:border-black focus:outline-none" placeholder="0,00" required></label>
@@ -1964,12 +2006,19 @@ export function Admin() {
 
                 <fieldset id="sale-full" class="space-y-4 min-w-0">
                 <div>
+                    <span class="block text-xs font-bold uppercase text-zinc-600 mb-1">Material</span>
+                    <div class="flex gap-2">
+                        <button type="button" id="sale-material-resina" onclick="setSaleMaterial('resina')" aria-pressed="true" class="flex-1 sm:flex-none px-4 py-2 rounded-lg text-[11px] font-bold uppercase tracking-wider cursor-pointer border"><i class="fa-solid fa-droplet"></i> Resina</button>
+                        <button type="button" id="sale-material-filamento" onclick="setSaleMaterial('filamento')" aria-pressed="false" class="flex-1 sm:flex-none px-4 py-2 rounded-lg text-[11px] font-bold uppercase tracking-wider cursor-pointer border"><i class="fa-solid fa-circle-nodes"></i> Filamento</button>
+                    </div>
+                </div>
+                <div>
                     <div class="flex items-center justify-between mb-2">
                         <span class="text-xs font-bold uppercase text-zinc-600">Itens do pedido</span>
                         <button type="button" onclick="addSaleItem()" class="text-[11px] font-bold uppercase text-amber-700 hover:text-amber-900 cursor-pointer"><i class="fa-solid fa-plus"></i> Adicionar item</button>
                     </div>
                     <div id="sale-items" class="space-y-2"></div>
-                    <p class="text-[10px] text-zinc-500 mt-1">Itens fora do site? Use a aba Impressão personalizada no item. Digite o peso da miniatura sem suportes (do fatiador); o cálculo conta 170% desse peso para incluir os suportes (10 g viram 17 g). Sem o peso, ele é estimado pela altura. O preço un. é o valor final, já com descontos.</p>
+                    <p id="sale-items-hint" class="text-[10px] text-zinc-500 mt-1"></p>
                 </div>
 
                 <div class="grid grid-cols-1 md:grid-cols-2 gap-4">
@@ -1987,8 +2036,10 @@ export function Admin() {
                         <div>
                             <span class="block text-xs font-bold uppercase text-zinc-600 mb-1">Custos</span>
                             <div class="grid grid-cols-2 gap-2">
-                                <label class="text-[10px] font-bold uppercase text-zinc-500">Resina (R$/kg)
+                                <label id="sale-cost-wrap-resinaKg" class="text-[10px] font-bold uppercase text-zinc-500">Resina (R$/kg)
                                     <input type="number" min="0" step="0.01" id="sale-cost-resinaKg" oninput="updateSaleSummary()" class="mt-0.5 w-full p-2 bg-zinc-50 border border-zinc-300 rounded-md text-xs font-semibold text-zinc-900 focus:border-black focus:outline-none"></label>
+                                <label id="sale-cost-wrap-filamentoKg" class="hidden text-[10px] font-bold uppercase text-zinc-500">Filamento (R$/kg)
+                                    <input type="number" min="0" step="0.01" id="sale-cost-filamentoKg" oninput="updateSaleSummary()" class="mt-0.5 w-full p-2 bg-zinc-50 border border-zinc-300 rounded-md text-xs font-semibold text-zinc-900 focus:border-black focus:outline-none"></label>
                                 <label class="text-[10px] font-bold uppercase text-zinc-500">Embalagem (R$/pedido)
                                     <input type="number" min="0" step="0.01" id="sale-cost-embalagem" oninput="updateSaleSummary()" class="mt-0.5 w-full p-2 bg-zinc-50 border border-zinc-300 rounded-md text-xs font-semibold text-zinc-900 focus:border-black focus:outline-none"></label>
                                 <label class="text-[10px] font-bold uppercase text-zinc-500">Energia (R$/impressão)
