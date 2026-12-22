@@ -141,30 +141,31 @@ export async function POST(request: Request) {
         val = valorVenda;
         custoTotal = money(custoFabricacao + frete);
         lucro = money(valorVenda - custoTotal);
-        produtoNome = produtoNome || 'Venda simplificada';
+        // Nome do item vendido: livre (escudo, bandeja, encomenda...), com os produtos do site como sugestão.
+        const item = typeof body.simples.item === 'string' ? body.simples.item.trim().slice(0, 120) : '';
+        const doSite = item ? (await listCatalogEntries()).some((c) => c.name === item) : false;
+        produtoNome = produtoNome || item || 'Venda simplificada';
         const canal = typeof body.simples.canal === 'string' ? body.simples.canal.slice(0, 40) : 'Site';
-        detalhes = { modo: 'simples', canal, custoFabricacao, frete };
+        detalhes = { modo: 'simples', canal, item: item || null, personalizado: item ? !doSite : null, custoFabricacao, frete };
       } else if (body.pedido && typeof body.pedido === 'object') {
         const { items, costs } = sanitizeOrder(body.pedido.itens, body.pedido.custos);
         if (items.length === 0) {
           return NextResponse.json({ error: 'Adicione pelo menos um item ao pedido.' }, { status: 400 });
         }
         // Peça do site precisa do nome exato do catálogo; impressão personalizada só precisa de um nome.
-        if (items.some((i) => i.personalizado && !i.nome)) {
-          return NextResponse.json({ error: 'Descreva cada impressão personalizada.' }, { status: 400 });
+        if (items.some((i) => !i.nome)) {
+          return NextResponse.json({ error: 'Dê um nome para cada item.' }, { status: 400 });
         }
+        // Qualquer item entra; os produtos do site são só sugestões. Marca quem está fora do catálogo.
         const catalogNames = new Set((await listCatalogEntries()).map((c) => c.name));
-        const unknown = items.filter((i) => !i.personalizado && !catalogNames.has(i.nome)).map((i) => i.nome || '(sem nome)');
-        if (unknown.length > 0) {
-          return NextResponse.json({ error: `Itens fora do catálogo do site: ${unknown.join(', ')}.` }, { status: 400 });
-        }
+        for (const i of items) i.personalizado = !catalogNames.has(i.nome);
         const result = computeOrder(items, costs);
         val = result.receita;
         custoTotal = result.custoTotal;
         lucro = result.lucro;
         produtoNome = produtoNome || items.map((i) => `${i.quantidade}x ${i.nome || 'Miniatura'}`).join(', ');
         const canal = typeof body.pedido.canal === 'string' ? body.pedido.canal.slice(0, 40) : 'Site';
-        detalhes = { canal, itens: items, custos: costs, resultado: result };
+        detalhes = { modo: 'impressao', material: costs.material, canal, itens: items, custos: costs, resultado: result };
       }
 
       if (!clienteNome || !produtoNome || isNaN(val)) {

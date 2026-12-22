@@ -1,5 +1,5 @@
 /**
- * Cálculo de custo e lucro de um pedido de miniaturas. Usado pelo painel (prévia ao vivo)
+ * Cálculo de custo e lucro de um pedido de impressão 3D (resina ou filamento). Usado pelo painel (prévia ao vivo)
  * e pela rota de vendas (recalcula ao salvar, para o lucro gravado não depender do navegador).
  */
 
@@ -13,13 +13,19 @@ export const PORTES: Record<Porte, { label: string; altura: number; porMesa: num
   imenso: { label: 'Imenso (base 100 mm+)', altura: 120, porMesa: 1 },
 };
 
+/** Resina (Photon Mono 4) ou filamento (Bambu A1 / K1 SE). */
+export type Material = 'resina' | 'filamento';
+
 export type OrderItem = {
   nome: string;
-  /** Impressão personalizada: peça fora do catálogo do site, com nome livre. */
+  /** Item fora do catálogo do site (nome livre). A rota de vendas marca pelo nome. */
   personalizado: boolean;
   porte: Porte;
   alturaMm: number;
-  /** Peso da miniatura sem suportes (g). O custo usa esse peso x FATOR_SUPORTES. */
+  /**
+   * Peso da peça (g). Resina: peso da miniatura sem suportes; o custo usa esse peso x FATOR_SUPORTES.
+   * Filamento: peso que o fatiador mostra (já com suportes), usado direto.
+   */
   resinaG: number;
   quantidade: number;
   precoUnit: number;
@@ -28,7 +34,9 @@ export type OrderItem = {
 };
 
 export type OrderCosts = {
+  material: Material;
   resinaKg: number;
+  filamentoKg: number;
   embalagem: number;
   energiaPorImpressao: number;
   trabalhoPorImpressao: number;
@@ -45,7 +53,9 @@ export type OrderCosts = {
 };
 
 export const DEFAULT_COSTS: Omit<OrderCosts, 'impressoes' | 'pecasNasImpressoes'> = {
+  material: 'resina',
   resinaKg: 150,
+  filamentoKg: 80,
   embalagem: 3,
   energiaPorImpressao: 1,
   // Impressão e acabamento somados ficam no custo por peça; o campo por impressão não é mais usado no painel.
@@ -87,7 +97,8 @@ export type OrderResult = {
   receitaBruta: number;
   receita: number;
   custos: {
-    resina: number;
+    /** Resina ou filamento gasto. */
+    material: number;
     impressao: number;
     trabalhoPecas: number;
     extras: number;
@@ -127,7 +138,9 @@ export function sanitizeOrder(rawItems: unknown, rawCosts: unknown): { items: Or
   const c = (rawCosts ?? {}) as Record<string, unknown>;
   const pecas = items.reduce((s, i) => s + i.quantidade, 0);
   const costs: OrderCosts = {
+    material: c.material === 'filamento' ? 'filamento' : 'resina',
     resinaKg: n(c.resinaKg ?? DEFAULT_COSTS.resinaKg),
+    filamentoKg: n(c.filamentoKg ?? DEFAULT_COSTS.filamentoKg),
     embalagem: n(c.embalagem ?? DEFAULT_COSTS.embalagem),
     energiaPorImpressao: n(c.energiaPorImpressao ?? DEFAULT_COSTS.energiaPorImpressao),
     trabalhoPorImpressao: n(c.trabalhoPorImpressao ?? DEFAULT_COSTS.trabalhoPorImpressao),
@@ -147,7 +160,9 @@ export function computeOrder(items: OrderItem[], costs: OrderCosts): OrderResult
   const receitaBruta = items.reduce((s, i) => s + i.quantidade * i.precoUnit, 0);
   const receita = Math.max(0, receitaBruta - costs.desconto);
 
-  const resina = items.reduce((s, i) => s + i.quantidade * resinaComSuportes(i.resinaG), 0) * (costs.resinaKg / 1000);
+  const resina = costs.material === 'resina';
+  const gramas = items.reduce((s, i) => s + i.quantidade * (resina ? resinaComSuportes(i.resinaG) : i.resinaG), 0);
+  const material = gramas * ((resina ? costs.resinaKg : costs.filamentoKg) / 1000);
   // Energia e trabalho da impressão são divididos entre todas as peças que estavam na mesa.
   const pecasNaMesa = Math.max(pecas, costs.pecasNasImpressoes, 1);
   const impressao = pecas > 0
@@ -159,7 +174,7 @@ export function computeOrder(items: OrderItem[], costs: OrderCosts): OrderResult
   const taxa = receita * (costs.taxaPct / 100);
 
   const parts = {
-    resina: money(resina),
+    material: money(material),
     impressao: money(impressao),
     trabalhoPecas: money(trabalhoPecas),
     extras: money(extras),
