@@ -165,7 +165,7 @@ export async function POST(request: Request) {
         lucro = result.lucro;
         produtoNome = produtoNome || items.map((i) => `${i.quantidade}x ${i.nome || 'Miniatura'}`).join(', ');
         const canal = typeof body.pedido.canal === 'string' ? body.pedido.canal.slice(0, 40) : 'Site';
-        detalhes = { modo: 'impressao', material: costs.material, canal, itens: items, custos: costs, resultado: result };
+        detalhes = { modo: 'impressao', materiais: [...new Set(items.map((i) => i.material))], canal, itens: items, custos: costs, resultado: result };
       }
 
       if (!clienteNome || !produtoNome || isNaN(val)) {

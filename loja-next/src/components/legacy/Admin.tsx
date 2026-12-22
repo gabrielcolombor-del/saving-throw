@@ -249,8 +249,9 @@ export function Admin() {
         var saleCatalog = [];
         var SALE_COSTS_KEY = 'st-sale-costs';
         var SALE_SAVED_COSTS = ['resinaKg', 'filamentoKg', 'embalagem', 'energiaPorImpressao', 'trabalhoPorPeca'];
-        // Venda de impressão: resina ou filamento. Cada material guarda os próprios custos (energia, trabalho...).
-        var saleMaterial = 'resina';
+        // Venda de impressão: cada item é de resina ou de filamento. Um item fica aberto para edição por vez;
+        // "Salvar item" fecha ele num resumo e libera o próximo.
+        var saleEditing = 0;
         var SALE_ALL_COSTS = SALE_SAVED_COSTS.concat(['frete', 'impressoes', 'pecasNasImpressoes']);
 
         // Produtos do site sugeridos nos campos de item (o item pode ter qualquer nome).
@@ -285,33 +286,36 @@ export function Admin() {
         var brlFmt = (v) => `R$ ${Number(v || 0).toFixed(2).replace('.', ',')}`;
         var escAttr = (s) => String(s ?? '').replace(/&/g, '&amp;').replace(/"/g, '&quot;').replace(/</g, '&lt;');
 
-        function loadSaleCostDefaults(material) {
+        function loadSaleCostDefaults() {
             try {
-                // Resina reaproveita os custos salvos antes de existir filamento.
-                var saved = localStorage.getItem(SALE_COSTS_KEY + '-' + material) || (material === 'resina' ? localStorage.getItem(SALE_COSTS_KEY) : null);
-                return { ...DEFAULT_COSTS, ...JSON.parse(saved || '{}') };
+                // Junta o que ficou salvo nas versões antigas (um material por venda) com o atual.
+                var get = (k) => JSON.parse(localStorage.getItem(k) || '{}');
+                var resina = { ...get(SALE_COSTS_KEY), ...get(SALE_COSTS_KEY + '-resina') };
+                var fil = get(SALE_COSTS_KEY + '-filamento');
+                return { ...DEFAULT_COSTS, ...resina, ...(fil.filamentoKg ? { filamentoKg: fil.filamentoKg } : {}), ...get(SALE_COSTS_KEY + '-v3') };
             }
             catch (e) { return { ...DEFAULT_COSTS }; }
         }
 
-        function newSaleItem(nome, preco, altura) {
+        function newSaleItem(nome, preco, altura, material) {
             var h = Number(altura) || PORTES.medio.altura;
-            var filamento = saleMaterial === 'filamento';
-            return { nome: nome || '', personalizado: false, produtoNome: nome || '', porte: porteFromAltura(h), alturaMm: h, resinaG: filamento ? 0 : estimateResinG(h), resinaManual: filamento, quantidade: 1, precoUnit: Number(preco) || 0, extra: 0 };
+            var filamento = material === 'filamento';
+            return { nome: nome || '', material: filamento ? 'filamento' : 'resina', personalizado: false, produtoNome: nome || '', porte: porteFromAltura(h), alturaMm: h, resinaG: filamento ? 0 : estimateResinG(h), resinaManual: filamento, quantidade: 1, precoUnit: Number(preco) || 0, extra: 0 };
         }
 
         function setSaleCost(k, v) { var el = document.getElementById('sale-cost-' + k); if (el) el.value = v; }
         function readSaleCosts() {
             var o = {};
             SALE_ALL_COSTS.forEach(k => { o[k] = parseFloat(document.getElementById('sale-cost-' + k)?.value) || 0; });
-            o.material = saleMaterial;
             return o;
         }
 
         // tipo: tipo do produto de onde a venda foi aberta. Arsenal (escudo, MDF) não é impressão: abre a venda simplificada.
         function openSaleModal(productName, price, altura, tipo) {
-            saleMaterial = tipo === 'filamento' ? 'filamento' : 'resina';
-            saleItems = [newSaleItem(productName, price, altura)];
+            saleItems = [newSaleItem(productName, price, altura, tipo === 'filamento' ? 'filamento' : 'resina')];
+            saleEditing = 0;
+            var c = loadSaleCostDefaults();
+            SALE_SAVED_COSTS.forEach(k => setSaleCost(k, c[k]));
             salePecasEdited = false;
             document.getElementById('modal-sale-client').value = '';
             document.getElementById('modal-sale-phone').value = '';
@@ -325,41 +329,46 @@ export function Admin() {
                 if (simpleItem) simpleItem.value = productName || '';
                 var v = document.getElementById('sale-simple-valor'); if (v && Number(price)) v.value = Number(price);
             }
-            setSaleMaterial(saleMaterial, true);
+            renderSaleItems();
+            updateSaleSummary();
             setSaleMode(naoImpressao ? 'simples' : 'completa');
             document.getElementById('modal-sale').classList.remove('hidden');
             loadSaleCatalog();
         }
 
-        // Resina ou filamento: troca os campos dos itens, o preço do material e os custos salvos.
-        function setSaleMaterial(material, keepItems) {
-            saleMaterial = material === 'filamento' ? 'filamento' : 'resina';
-            var filamento = saleMaterial === 'filamento';
-            var c = loadSaleCostDefaults(saleMaterial);
-            SALE_SAVED_COSTS.forEach(k => setSaleCost(k, c[k]));
-            var on = 'bg-black text-[#EBE3CB] border-black', off = 'bg-white text-zinc-500 border-zinc-300 hover:text-black';
-            [['resina', !filamento], ['filamento', filamento]].forEach(([m, active]) => {
-                var b = document.getElementById('sale-material-' + m);
-                if (!b) return;
-                b.setAttribute('aria-pressed', String(active));
-                on.split(' ').forEach(cl => b.classList.toggle(cl, active));
-                off.split(' ').forEach(cl => b.classList.toggle(cl, !active));
-            });
-            document.getElementById('sale-cost-wrap-resinaKg')?.classList.toggle('hidden', filamento);
-            document.getElementById('sale-cost-wrap-filamentoKg')?.classList.toggle('hidden', !filamento);
-            var hint = document.getElementById('sale-items-hint');
-            if (hint) hint.textContent = filamento
-                ? 'Qualquer item pode entrar; os produtos do site aparecem como sugestão. Use o peso que o fatiador mostra (já com suportes). O preço un. é o valor final, já com descontos.'
-                : 'Qualquer item pode entrar; os produtos do site aparecem como sugestão. Digite o peso da miniatura sem suportes (do fatiador); o cálculo conta 170% desse peso para incluir os suportes (10 g viram 17 g). Sem o peso, ele é estimado pela altura. O preço un. é o valor final, já com descontos.';
-            if (!keepItems) {
-                // Os pesos de resina e de filamento não se comparam: zera ou volta à estimativa.
-                saleItems.forEach(it => {
-                    it.resinaManual = filamento;
-                    it.resinaG = filamento ? 0 : estimateResinG(it.alturaMm);
-                });
-            }
+        // Troca o material de um item. Os pesos de resina e de filamento não se comparam: zera ou volta à estimativa.
+        function setSaleItemMaterial(i, material) {
+            var it = saleItems[i];
+            if (!it || it.material === material) return;
+            it.material = material === 'filamento' ? 'filamento' : 'resina';
+            var filamento = it.material === 'filamento';
+            it.resinaManual = filamento;
+            it.resinaG = filamento ? 0 : estimateResinG(it.alturaMm);
             renderSaleItems();
             updateSaleSummary();
+        }
+
+        // Fecha o item aberto num resumo. Devolve false (e avisa) se faltar o nome.
+        function saveSaleItem() {
+            if (saleEditing < 0) return true;
+            var it = saleItems[saleEditing];
+            if (!it) { saleEditing = -1; return true; }
+            if (!String(it.nome || '').trim()) {
+                alert('Dê um nome ao item antes de salvar.');
+                document.getElementById('sale-item-nome-' + saleEditing)?.focus();
+                return false;
+            }
+            saleEditing = -1;
+            renderSaleItems();
+            updateSaleSummary();
+            return true;
+        }
+
+        function editSaleItem(i) {
+            if (i === saleEditing || !saveSaleItem()) return;
+            saleEditing = i;
+            renderSaleItems();
+            document.getElementById('sale-item-nome-' + i)?.focus();
         }
 
         // Venda simplificada: só valor, custo de fabricação e frete. O bloco escondido fica desabilitado,
@@ -406,10 +415,21 @@ export function Admin() {
             document.getElementById('modal-sale').classList.add('hidden');
         }
 
-        function addSaleItem() { saleItems.push(newSaleItem()); renderSaleItems(); updateSaleSummary(); }
+        // Salva o item aberto e abre um novo, com o mesmo material do último.
+        function addSaleItem() {
+            if (!saveSaleItem()) return;
+            var ultimo = saleItems[saleItems.length - 1];
+            saleItems.push(newSaleItem('', 0, 0, ultimo ? ultimo.material : 'resina'));
+            saleEditing = saleItems.length - 1;
+            renderSaleItems(); updateSaleSummary();
+            document.getElementById('sale-item-nome-' + saleEditing)?.focus();
+        }
         function removeSaleItem(i) {
             if (saleItems.length <= 1) return;
-            saleItems.splice(i, 1); renderSaleItems(); updateSaleSummary();
+            saleItems.splice(i, 1);
+            if (saleEditing === i) saleEditing = -1;
+            else if (saleEditing > i) saleEditing--;
+            renderSaleItems(); updateSaleSummary();
         }
 
         function renderSaleItems() {
@@ -417,9 +437,36 @@ export function Admin() {
             var lbl = 'block text-[10px] font-bold uppercase text-zinc-500 mb-0.5';
             var inp = 'w-full p-2 bg-white text-zinc-900 border border-zinc-300 rounded-md text-xs font-semibold focus:border-black focus:outline-none';
             var tab = (on) => `px-2.5 py-1 rounded-md text-[10px] font-bold uppercase tracking-wider cursor-pointer border ${on ? 'bg-black text-[#EBE3CB] border-black' : 'bg-white text-zinc-500 border-zinc-300 hover:text-black'}`;
-            var filamento = saleMaterial === 'filamento';
-            box.innerHTML = saleItems.map((it, i) => `
-                <div class="grid grid-cols-12 gap-2 items-end bg-zinc-50 border border-zinc-200 rounded-lg p-2.5">
+            var matBadge = (m) => m === 'filamento'
+                ? '<span class="shrink-0 px-1.5 py-0.5 rounded text-[9px] font-bold uppercase bg-sky-100 text-sky-800"><i class="fa-solid fa-circle-nodes"></i> Filamento</span>'
+                : '<span class="shrink-0 px-1.5 py-0.5 rounded text-[9px] font-bold uppercase bg-violet-100 text-violet-800"><i class="fa-solid fa-droplet"></i> Resina</span>';
+            var removeBtn = (i) => `<button type="button" onclick="removeSaleItem(${i})" ${saleItems.length <= 1 ? 'disabled' : ''} class="w-9 h-9 shrink-0 rounded-md text-zinc-400 hover:text-red-600 hover:bg-white disabled:opacity-30 cursor-pointer" title="Remover item" aria-label="Remover item"><i class="fa-solid fa-trash"></i></button>`;
+            box.innerHTML = saleItems.map((it, i) => {
+                if (i !== saleEditing) {
+                    // Item salvo: resumo numa linha; toque para editar.
+                    var peso = it.resinaG ? ` · ${String(it.resinaG).replace('.', ',')} g` : '';
+                    return `
+                <div class="flex items-center gap-2 bg-white border border-zinc-200 rounded-lg p-2.5">
+                    ${matBadge(it.material)}
+                    <button type="button" onclick="editSaleItem(${i})" class="flex-1 min-w-0 text-left cursor-pointer" title="Editar item">
+                        <span class="block text-xs font-bold text-zinc-900 truncate">${escAttr(it.nome) || '<span class="text-red-600">(sem nome)</span>'}</span>
+                        <span class="block text-[10px] text-zinc-500">${it.quantidade} × ${brlFmt(it.precoUnit)}${peso}</span>
+                    </button>
+                    <span class="text-xs font-bold text-zinc-800 shrink-0">${brlFmt(it.quantidade * it.precoUnit)}</span>
+                    <button type="button" onclick="editSaleItem(${i})" class="w-9 h-9 shrink-0 rounded-md text-zinc-400 hover:text-black hover:bg-zinc-100 cursor-pointer" title="Editar item" aria-label="Editar item"><i class="fa-solid fa-pen"></i></button>
+                    ${removeBtn(i)}
+                </div>`;
+                }
+                var filamento = it.material === 'filamento';
+                return `
+                <div class="grid grid-cols-12 gap-2 items-end bg-zinc-50 border-2 border-black/80 rounded-lg p-2.5">
+                    <div class="col-span-12 flex items-center justify-between gap-2">
+                        <div class="flex gap-1" role="group" aria-label="Material do item">
+                            <button type="button" onclick="setSaleItemMaterial(${i}, 'resina')" aria-pressed="${!filamento}" class="${tab(!filamento)}"><i class="fa-solid fa-droplet"></i> Resina</button>
+                            <button type="button" onclick="setSaleItemMaterial(${i}, 'filamento')" aria-pressed="${filamento}" class="${tab(filamento)}"><i class="fa-solid fa-circle-nodes"></i> Filamento</button>
+                        </div>
+                        <span class="text-[10px] font-bold uppercase text-zinc-400">Item ${i + 1}</span>
+                    </div>
                     <div class="col-span-12 ${filamento ? 'sm:col-span-6' : 'sm:col-span-5'}"><label class="${lbl}">Item <span id="sale-item-tag-${i}"></span></label>
                         <input type="text" list="sale-catalog" id="sale-item-nome-${i}" value="${escAttr(it.nome)}" oninput="updateSaleItem(${i}, 'nome', this.value)" placeholder="Qualquer item, ou escolha um do site" maxlength="120" autocomplete="off" class="${inp}" required></div>
                     ${filamento ? '' : `<div class="col-span-7 sm:col-span-4"><label class="${lbl}">Porte</label>
@@ -434,15 +481,21 @@ export function Admin() {
                         <input type="number" min="0" step="0.1" id="sale-item-resina-${i}" value="${it.resinaG}" oninput="updateSaleItem(${i}, 'resinaG', this.value)" class="${inp}"></div>
                     <div class="${filamento ? 'col-span-6 sm:col-span-3' : 'col-span-3 sm:col-span-2'}"><label class="${lbl}">Qtd</label>
                         <input type="number" min="1" step="1" value="${it.quantidade}" oninput="updateSaleItem(${i}, 'quantidade', this.value)" class="${inp}"></div>
-                    <div class="col-span-5 sm:col-span-3"><label class="${lbl}">Preço un. (R$)</label>
+                    <div class="col-span-6 sm:col-span-3"><label class="${lbl}">Preço un. (R$)</label>
                         <input type="number" min="0" step="0.01" id="sale-item-preco-${i}" value="${it.precoUnit}" oninput="updateSaleItem(${i}, 'precoUnit', this.value)" class="${inp}" title="Valor final, já com descontos"></div>
-                    <div class="col-span-4 sm:col-span-3"><label class="${lbl}" title="Pintura, caixa especial ou outro custo por peça">Extra/peça (R$)</label>
+                    <div class="col-span-6 sm:col-span-3"><label class="${lbl}" title="Pintura, caixa especial ou outro custo por peça">Extra/peça (R$)</label>
                         <input type="number" min="0" step="0.01" value="${it.extra}" oninput="updateSaleItem(${i}, 'extra', this.value)" class="${inp}"></div>
-                    <div class="col-span-3 ${filamento ? 'sm:col-span-6' : 'sm:col-span-1'} flex justify-end">
-                        <button type="button" onclick="removeSaleItem(${i})" ${saleItems.length <= 1 ? 'disabled' : ''} class="w-9 h-9 rounded-md text-zinc-400 hover:text-red-600 hover:bg-white disabled:opacity-30 cursor-pointer" title="Remover item" aria-label="Remover item"><i class="fa-solid fa-trash"></i></button>
+                    <div class="col-span-12 flex items-center justify-end gap-2 pt-1">
+                        ${removeBtn(i)}
+                        <button type="button" onclick="saveSaleItem()" class="px-4 py-2 rounded-lg bg-black text-[#EBE3CB] text-[11px] font-bold uppercase tracking-wider cursor-pointer"><i class="fa-solid fa-check text-amber-500"></i> Salvar item</button>
                     </div>
-                </div>
-            `).join('');
+                </div>`;
+            }).join('');
+            // Custo por kg só aparece para os materiais que estão no pedido.
+            var temResina = saleItems.some(it => it.material !== 'filamento');
+            var temFil = saleItems.some(it => it.material === 'filamento');
+            document.getElementById('sale-cost-wrap-resinaKg')?.classList.toggle('hidden', !temResina);
+            document.getElementById('sale-cost-wrap-filamentoKg')?.classList.toggle('hidden', !temFil);
             saleItems.forEach((_, i) => checkSaleItemName(i));
         }
 
@@ -460,7 +513,7 @@ export function Admin() {
                     it.produtoNome = entry.name;
                     if (entry.price) it.precoUnit = Number(entry.price);
                     var h = Number((String(entry.description).match(/Altura aproximada:\s*(\d+)/) || [])[1]) || it.alturaMm;
-                    if (saleMaterial === 'resina') {
+                    if (it.material !== 'filamento') {
                         it.alturaMm = h;
                         it.porte = porteFromAltura(h);
                         if (!it.resinaManual) it.resinaG = estimateResinG(h);
@@ -502,7 +555,8 @@ export function Admin() {
             document.getElementById('sale-summary').innerHTML = `
                 ${row(`Receita (${r.pecas} ${r.pecas === 1 ? 'peça' : 'peças'})`, r.receita, 'font-bold text-black')}
                 <div class="border-t border-zinc-200 my-1.5"></div>
-                ${row(saleMaterial === 'filamento' ? 'Filamento' : 'Resina (170% do peso, com suportes)', r.custos.material)}
+                ${r.custos.resina || saleItems.some(it => it.material !== 'filamento') ? row('Resina (170% do peso, com suportes)', r.custos.resina) : ''}
+                ${r.custos.filamento || saleItems.some(it => it.material === 'filamento') ? row('Filamento', r.custos.filamento) : ''}
                 ${row('Energia', r.custos.impressao)}
                 ${row('Trabalho (impressão + acabamento)', r.custos.trabalhoPecas)}
                 ${r.custos.extras ? row('Extras (pintura etc.)', r.custos.extras) : ''}
@@ -544,8 +598,11 @@ export function Admin() {
                 finally { if (sbtn) sbtn.disabled = false; }
                 return;
             }
+            // Item ainda aberto vem junto, desde que tenha nome.
+            if (!saveSaleItem()) return;
             var invalid = saleItems.findIndex(it => !String(it.nome || '').trim());
             if (invalid >= 0) {
+                editSaleItem(invalid);
                 alert('Dê um nome para cada item.');
                 document.getElementById('sale-item-nome-' + invalid)?.focus();
                 return;
@@ -555,7 +612,7 @@ export function Admin() {
             try {
                 // Guarda os custos que costumam se repetir para a próxima venda.
                 var keep = {}; SALE_SAVED_COSTS.forEach(k => { keep[k] = custos[k]; });
-                try { localStorage.setItem(SALE_COSTS_KEY + '-' + saleMaterial, JSON.stringify(keep)); } catch (err) {}
+                try { localStorage.setItem(SALE_COSTS_KEY + '-v3', JSON.stringify(keep)); } catch (err) {}
 
                 if (btn) btn.disabled = true;
                 var res = await fetch('/api/admin/finance', {
@@ -1378,7 +1435,9 @@ export function Admin() {
 (window as any).addSaleItem = addSaleItem;
 (window as any).removeSaleItem = removeSaleItem;
 (window as any).updateSaleItem = updateSaleItem;
-(window as any).setSaleMaterial = setSaleMaterial;
+(window as any).setSaleItemMaterial = setSaleItemMaterial;
+(window as any).saveSaleItem = saveSaleItem;
+(window as any).editSaleItem = editSaleItem;
 (window as any).setSaleMode = setSaleMode;
 (window as any).updateSimpleSaleSummary = updateSimpleSaleSummary;
 (window as any).updateSaleSummary = updateSaleSummary;
@@ -2006,19 +2065,12 @@ export function Admin() {
 
                 <fieldset id="sale-full" class="space-y-4 min-w-0">
                 <div>
-                    <span class="block text-xs font-bold uppercase text-zinc-600 mb-1">Material</span>
-                    <div class="flex gap-2">
-                        <button type="button" id="sale-material-resina" onclick="setSaleMaterial('resina')" aria-pressed="true" class="flex-1 sm:flex-none px-4 py-2 rounded-lg text-[11px] font-bold uppercase tracking-wider cursor-pointer border"><i class="fa-solid fa-droplet"></i> Resina</button>
-                        <button type="button" id="sale-material-filamento" onclick="setSaleMaterial('filamento')" aria-pressed="false" class="flex-1 sm:flex-none px-4 py-2 rounded-lg text-[11px] font-bold uppercase tracking-wider cursor-pointer border"><i class="fa-solid fa-circle-nodes"></i> Filamento</button>
-                    </div>
-                </div>
-                <div>
                     <div class="flex items-center justify-between mb-2">
                         <span class="text-xs font-bold uppercase text-zinc-600">Itens do pedido</span>
                         <button type="button" onclick="addSaleItem()" class="text-[11px] font-bold uppercase text-amber-700 hover:text-amber-900 cursor-pointer"><i class="fa-solid fa-plus"></i> Adicionar item</button>
                     </div>
                     <div id="sale-items" class="space-y-2"></div>
-                    <p id="sale-items-hint" class="text-[10px] text-zinc-500 mt-1"></p>
+                    <p id="sale-items-hint" class="text-[10px] text-zinc-500 mt-1">Monte um item, toque em <b>Salvar item</b> e depois em <b>Adicionar item</b> para o próximo; cada item pode ser de resina ou de filamento. Qualquer nome vale; os produtos do site aparecem como sugestão. Resina: peso da mini sem suportes (o cálculo conta 170%). Filamento: peso que o fatiador mostra. O preço un. é o valor final, já com descontos.</p>
                 </div>
 
                 <div class="grid grid-cols-1 md:grid-cols-2 gap-4">
